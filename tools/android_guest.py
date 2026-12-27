@@ -29,6 +29,8 @@ ifconfig lo 127.0.0.1 up
 instead() { mount -o bind "/files/$2" "$A$1" || give_up "cannot put $2 over $1"; }
 # without the APEXes the ordinary linker is missing; Google's init starts its first programs with this one too
 android() { LD_LIBRARY_PATH=/system/lib64/bootstrap:/system/lib64:/vendor/lib64 chroot $A /system/bin/bootstrap/linker64 "$@"; }
+# the same, for "start PROGRAM &": $! is then the program itself and not a shell that waits for it
+start() { exec env LD_LIBRARY_PATH=/system/lib64/bootstrap:/system/lib64:/vendor/lib64 chroot $A /system/bin/bootstrap/linker64 "$@"; }
 '''
 
 

@@ -1,6 +1,6 @@
 /*
  * test_props -- the system properties Android's programs need before they talk to each other, in a guest where Android's init does not run
- * (thermal/qemu_test.py, modem/qemu_test.sh).
+ * (thermal/qemu_test.py, modem/qemu_test.py).
  *
  * init makes /dev/__properties__: a file "property_info" that says which SELinux label each property has, and the memory for the values.
  * Here every property has the same label, so property_info is the smallest file libpropertyinfoparser accepts (AOSP: system/core/

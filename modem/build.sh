@@ -4,7 +4,7 @@
 #   usb/modem/dessert_gnss     CapivaOS android.hardware.gnss-service.pc against AOSP's frozen GNSS AIDL version 6
 # Needs the NDK r27d (27.3.13750724: ANDROID_NDK=, else ~/Android/Sdk/ndk/27.3.13750724 or ~/Android/ndk/android-ndk-r27d,
 # sdkmanager "ndk;27.3.13750724" fetches it) and the SDK's aidl compiler (AIDL=, else ~/Android/Sdk/build-tools/35.0.0/aidl).
-# Also builds modem/out/gnss_test_client (not shipped) for qemu_test.sh.
+# Also builds modem/out/gnss_test_client (not shipped) for qemu_test.py.
 set -eu
 HERE=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 ROOT=$(dirname "$HERE")
@@ -44,7 +44,7 @@ done
 LD="$BIN/x86_64-linux-android$API-clang++ -pie -static-libstdc++ -Wl,-z,now -Wl,--no-undefined -Wl,--gc-sections"
 $LD -o "$OUT/dessert_modemd" "$OUT"/obj/daemon/*.o "$OUT"/obj/common/*.o -llog
 $LD -o "$OUT/dessert_gnss" "$OUT"/obj/gnss/*.o "$OUT"/obj/common/*.o "$OUT"/obj/gen/*.o -lbinder_ndk -llog
-# Test client for qemu_test.sh: registers a callback, starts GNSS, prints what arrives.
+# Test client for qemu_test.py: registers a callback, starts GNSS, prints what arrives.
 $CXX -Wall -Wextra -Werror $INC -c test_client.cpp -o "$OUT/test_client.o"
 $LD -o "$OUT/gnss_test_client" "$OUT/test_client.o" "$OUT"/obj/gen/*.o -lbinder_ndk -llog
 # QEMU test helpers (not shipped): the fake daemon and thermal's system-property area helper.

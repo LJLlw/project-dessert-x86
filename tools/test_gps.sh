@@ -1,7 +1,7 @@
 #!/bin/sh
 # Shell unit test of the GPS wiring in usb/hook.sh (dessert_gps_select, dessert_gps_mounts, between "# --- gps service" markers) with
 # mount stubs on a fake root: when the service is queued, its dessert.rc block, the VINTF declaration and the GPS feature lines.
-# The Binder side runs in modem/qemu_test.sh. Prints GPS_TEST_PASS.
+# The Binder side runs in modem/qemu_test.py. Prints GPS_TEST_PASS.
 set -u
 HERE=$(cd "$(dirname "$0")" && pwd); U=$HERE/../usb; M=$HERE/../modem
 T=$(mktemp -d "${TMPDIR:-/tmp}/gps.XXXXXX"); trap 'rm -rf "$T"' EXIT
