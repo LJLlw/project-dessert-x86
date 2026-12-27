@@ -26,6 +26,8 @@ n: DEBUG_INFO DEBUG_INFO_BTF DEBUG_INFO_BTF_MODULES DEBUG_INFO_DWARF4 DEBUG_INFO
 y: !KSU KSU_X86_PATCH_SYSCALL_DISPATCHER
 # /dev/cpu/N/msr for root programs (issue 120: a laptop held at 800 MHz). No device asks for this module, so it is built in.
 y: !X86_MSR
+# the computer's own list of what to start (EFI variables): the installer adds Dessert to it. Built in: there are no modules that early.
+y: !EFIVAR_FS
 
 ## Screen
 m: !DRM_I915 DRM_XE ACPI_VIDEO
