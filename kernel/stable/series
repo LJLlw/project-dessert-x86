@@ -10,6 +10,7 @@
 #   0021       Upstream 493daf5bf2 (7.4): 6.18.70 made debugfs_create_str() read-only without it, so Google's interconnect test client gave two
 #              kernel warnings at every start.
 #   0022       Ours: a dock that did not answer while it was starting is asked again (monitor black until replugged, same laptop, kernel #116).
+#   0023       Ours: the camera power chip's clock and its I2C controller waited for each other forever (HP Elite x2 1012 G2, kernel #127).
 0012-thunderbolt-Prevent-XDomain-delayed-work-use-after-free-on.patch
 0013-drm-i915-display-vcpi-is-always-greater-than-zero.patch
 0014-drm-i915-hdcp-Use-new-MST-topology-state.patch
@@ -18,3 +19,4 @@
 0020-drm-i915-hdcp-never-start-on-MST-before-display-version-12.patch
 0021-interconnect-debugfs-replace-writable-string-helper.patch
 0022-drm-dp_mst-ask-a-hub-again-that-did-not-answer.patch
+0023-clk-tps68470-keep-the-I2C-controller-awake.patch

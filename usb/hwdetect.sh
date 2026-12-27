@@ -91,6 +91,8 @@ dessert_load_soundwire_codecs() {
   else
     log "hwdetect: SoundWire codec module request failed ($1)"
   fi
+  # TI speakers (HP OmniBook Ultra 14). A line of its own: kernels before #129 do not have it.
+  if modprobe -q snd-soc-tas2783-sdw 2>/dev/null; then log "hwdetect: SoundWire: TI speaker driver loaded"; fi
   # Cirrus: the CS42L43 is a sound chip with a pin and an SPI controller of its own, which take a driver each. The CS35L56 amplifiers are behind
   # that SPI controller or on SoundWire. Without these chips the drivers do nothing.
   _cirrus="cs42l43-sdw pinctrl-cs42l43 spi-cs42l43 snd-soc-cs42l43 snd-soc-cs35l56-spi snd-soc-cs35l56-sdw"
