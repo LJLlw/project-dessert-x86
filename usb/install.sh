@@ -826,7 +826,8 @@ firmware_entry() {
   done < /tmp/fw_entries
   _at=0
   [ $1 = first ] || _at=$(tool efibootmgr 2>/dev/null | sed -n 's/^BootOrder: *//p' | tr ',' '\n' | grep -c .)
-  tool efibootmgr -c -I $_at -d $TD -p ${TARGET_EFI#$P} -L "$TITLE" -l "\\$(echo $KDIR | tr / '\\')\\BOOTX64.EFI" >> $L/install.log 2>&1 || return 1
+  # --index: this efibootmgr (18) has -I in its help and does not know it
+  tool efibootmgr -c --index $_at -d $TD -p ${TARGET_EFI#$P} -L "$TITLE" -l "\\$(echo $KDIR | tr / '\\')\\BOOTX64.EFI" >> $L/install.log 2>&1 || return 1
   FW_NEW=$(firmware_list | sed -n "s/ $_target\$//p" | head -n 1)
   [ -n "$FW_NEW" ]
 }

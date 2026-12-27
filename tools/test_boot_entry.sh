@@ -20,7 +20,7 @@ tool() {
     "efibootmgr -v"|"efibootmgr ") [ ! -e "$T/none" ] || return 2; cat "$T/nv";;
     "efibootmgr -q") # -b NR -B
       grep -v "^Boot$(echo $4 | tr a-f A-F)" "$T/nv" | sed "/^BootOrder/{s/$(echo $4 | tr a-f A-F)//;s/,,/,/;s/ ,/ /;s/,\$//;}" > "$T/nv2"; mv "$T/nv2" "$T/nv";;
-    "efibootmgr -c") [ ! -e "$T/full" ] || return 5
+    "efibootmgr -c") [ "$3" = --index ] || { echo "$3" >> "$T/wrong"; return 1; }; [ ! -e "$T/full" ] || return 5
       _o=$(order | tr ',' '\n' | awk -v at=$4 'NR-1==at{print "00AB"} NF{print} END{if(at>=NR)print "00AB"}' | awk '!s[$0]++' | paste -sd, -)
       sed -i "s/^BootOrder: .*/BootOrder: $_o/" "$T/nv"; echo "${12}" > "$T/loader"; line 00AB "${10}" "$8" $A "${12}" >> "$T/nv";;
     *) echo "unexpected: $*" >> "$T/wrong";;
