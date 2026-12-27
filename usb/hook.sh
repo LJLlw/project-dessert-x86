@@ -3569,14 +3569,16 @@ dessert_audio_rename() {
 # SPEAKER_PROFILE in dessert.cfg: speaker EQ + 3-band compressor that Google's audio HAL (dras) runs from <card dir>/dsp.ini
 # (ChromeOS CRAS format; profiles in usb/audio/dsp, the Latitude's written by tools/gen_speaker_dsp.py). Windows does the same
 # with Waves/Realtek effects; Google's Dolby needs DSP firmware our topologies lack.
-#   auto (default)  balanced on the Latitude 7320 Detachable; elsewhere whatever is there
-#   flat            no dsp.ini          balanced | bass | vocal   that profile, where the laptop has one
+#   auto (default)  balanced on the Latitude 7320 Detachable and the Surface Laptop 3 (one stereo output, thin without the tuning Windows
+#                   has); elsewhere whatever is there
+#   flat            no dsp.ini          balanced | bass | vocal   that profile: the laptop's own, or laptop_*.ini
 # $1 = SPEAKER_PROFILE, $2 = $G/audio, $3 = the card's config dir, $4 = DMI product name. Prints one line for the log.
 dessert_speaker_dsp() {
   case "$4" in
     "Latitude 7320 Detachable") _sp_pre=latitude_7320_; _sp_def=balanced ;;
     *"Surface Laptop"*"7th Edition"*) _sp_pre=dsp_; _sp_def=keep ;;
-    *) _sp_pre=; _sp_def=keep ;;
+    "Surface Laptop 3") _sp_pre=laptop_; _sp_def=balanced ;;
+    *) _sp_pre=laptop_; _sp_def=keep ;;
   esac
   _sp=${1:-auto}; [ "$_sp" = auto ] && _sp=$_sp_def
   case "$_sp" in
@@ -3585,7 +3587,6 @@ dessert_speaker_dsp() {
     balanced|bass|vocal) ;;
     *) echo "speaker profile '$_sp' unknown (auto, flat, balanced, bass, vocal): nothing changed"; return 0 ;;
   esac
-  [ -n "$_sp_pre" ] || { echo "speaker profile $_sp: none for this laptop, nothing changed"; return 0; }
   [ -f "$2/dsp/$_sp_pre$_sp.ini" ] || { echo "speaker profile $_sp: $2/dsp/$_sp_pre$_sp.ini missing, nothing changed"; return 0; }
   cp "$2/dsp/$_sp_pre$_sp.ini" "$3/dsp.ini" && chmod 0644 "$3/dsp.ini" && echo "speaker profile $_sp ($_sp_pre$_sp.ini)"
 }
@@ -3628,8 +3629,6 @@ else
       _cs=mixer_paths_sdw_cs42l43; [ ! -e /sys/bus/spi/devices/spi-cs35l56-left ] || _cs=${_cs}_bridge
       if cp $G/audio/$_cs.xml $_aw/$AC/mixer_paths.xml; then log "hook: audio: Cirrus CS42L43, paths from $_cs.xml"; fi
     fi
-    SPMSG=$(dessert_speaker_dsp "${SPEAKER_PROFILE:-auto}" $G/audio /tmp/dessert-audio/$AC "$(cat /sys/class/dmi/id/product_name 2>/dev/null)")
-    [ -n "$SPMSG" ] && log "hook: audio $SPMSG"
   else
     _aplain
     # This card's own loudest volume (a codec may have other steps, issues 31 and 32) and its own sockets (issue 88: a desktop with one for
@@ -3637,6 +3636,8 @@ else
     VMSG=$(sh $G/audio/volmax.sh /proc/asound/card$CNO $_aw/$AC/mixer_paths.xml); log "hook: audio $VMSG"
     JMSG=$(sh $G/audio/jacks.sh $_aw/$AC/audio_config.xml "$CNAME") && log "hook: audio $JMSG"
   fi
+  SPMSG=$(dessert_speaker_dsp "${SPEAKER_PROFILE:-auto}" $G/audio /tmp/dessert-audio/$AC "$(cat /sys/class/dmi/id/product_name 2>/dev/null)")
+  [ -z "$SPMSG" ] || log "hook: audio $SPMSG"
   if dessert_open_dir /new/vendor/etc/audio && cp -r $_aw/$AC /new/vendor/etc/audio/; then
     dessert_over $_aw/audio_default.xml /new/vendor/etc/data/hal_configs/audio_default.xml "audio config $AC (card id $CID, name ${CNAME:-none}) active"
   else

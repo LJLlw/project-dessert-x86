@@ -130,7 +130,7 @@ assert w('src', 'output_0') == w('eq', 'input_0') and w('eq', 'output_2') == w('
 EOF
   then ok "dsp.ini format: ${f##*/}"; else bad "dsp.ini format ${f##*/}: $(tail -n 2 "$W/ini.out")"; fi
 done
-python3 "$ROOT/tools/gen_speaker_dsp.py" > /dev/null && git -C "$ROOT" diff --quiet -- usb/audio/dsp && ok "latitude_7320_*.ini are what gen_speaker_dsp.py writes" \
+python3 "$ROOT/tools/gen_speaker_dsp.py" > /dev/null && git -C "$ROOT" diff --quiet -- usb/audio/dsp && ok "latitude_7320_*.ini and laptop_*.ini are what gen_speaker_dsp.py writes" \
   || bad "usb/audio/dsp differs from tools/gen_speaker_dsp.py (run it and commit)"
 sed -n '/^# --- speaker profile/,/^# --- end speaker profile ---/p' "$ROOT/usb/hook.sh" > "$W/sp.sh"; . "$W/sp.sh"
 SPD=$W/spcard; mkdir -p "$SPD"; LAT="Latitude 7320 Detachable"
@@ -142,8 +142,11 @@ r=$(dessert_speaker_dsp auto "$ROOT/usb/audio" "$SPD" "HP EliteBook 840"); [ ! -
 echo keep > "$SPD/dsp.ini"; r=$(dessert_speaker_dsp auto "$ROOT/usb/audio" "$SPD" "Surface Laptop, 7th Edition"); [ "$(cat "$SPD/dsp.ini")" = keep ] && ok "Surface, auto: its own dsp.ini kept" || bad "surface keep: $r"
 dessert_speaker_dsp vocal "$ROOT/usb/audio" "$SPD" "Surface Laptop, 7th Edition" >/dev/null; cmp -s "$SPD/dsp.ini" "$ROOT/usb/audio/dsp/dsp_vocal.ini" && ok "Surface, vocal: its dsp_vocal.ini" || bad "surface vocal"
 rm -f "$SPD/dsp.ini"; r=$(dessert_speaker_dsp loud "$ROOT/usb/audio" "$SPD" "$LAT"); [ ! -e "$SPD/dsp.ini" ] && case "$r" in *unknown*) true ;; *) false ;; esac && ok "unknown profile: nothing changed, logged" || bad "unknown: $r"
-r=$(dessert_speaker_dsp balanced "$ROOT/usb/audio" "$SPD" "HP EliteBook 840"); [ ! -e "$SPD/dsp.ini" ] && case "$r" in *"none for this laptop"*) true ;; *) false ;; esac && ok "a profile on a laptop without profiles: nothing" || bad "no profiles: $r"
-grep -q 'SPMSG=$(dessert_speaker_dsp "${SPEAKER_PROFILE:-auto}" $G/audio /tmp/dessert-audio/$AC ' "$ROOT/usb/hook.sh" && ok "hook.sh: speaker profile into the generated card dir" || bad "hook.sh: speaker profile call"
+r=$(dessert_speaker_dsp bass "$ROOT/usb/audio" "$SPD" "HP EliteBook 840"); cmp -s "$SPD/dsp.ini" "$ROOT/usb/audio/dsp/laptop_bass.ini" && ok "a profile on any other laptop: laptop_bass.ini" || bad "other bass: $r"
+r=$(dessert_speaker_dsp auto "$ROOT/usb/audio" "$SPD" "Surface Laptop 3"); cmp -s "$SPD/dsp.ini" "$ROOT/usb/audio/dsp/laptop_balanced.ini" && ok "Surface Laptop 3, auto: laptop_balanced.ini" || bad "Surface Laptop 3: $r"
+rm -f "$SPD/dsp.ini"; r=$(dessert_speaker_dsp balanced /nowhere "$SPD" "HP EliteBook 840"); [ ! -e "$SPD/dsp.ini" ] && case "$r" in *"missing, nothing changed") true ;; *) false ;; esac && ok "a missing profile: nothing changed, logged" || bad "missing: $r"
+grep -q 'SPMSG=$(dessert_speaker_dsp "${SPEAKER_PROFILE:-auto}" $G/audio /tmp/dessert-audio/$AC ' "$ROOT/usb/hook.sh" && ok "hook.sh: speaker profile into the card's folder" || bad "hook.sh: speaker profile call"
+awk '/^CARD=\$\(dessert_audio_card\)/{on=1} on&&/^  else$/{e=NR} on&&/^  fi$/{f=NR} on&&/SPMSG=\$\(dessert_speaker_dsp/{s=NR; exit} END{exit !(s>f&&f>e&&e)}' "$ROOT/usb/hook.sh" && ok "hook.sh: also for a card with the usual id, PCH" || bad "hook.sh: no speaker profile for a PCH card"
 
 # ---- mic level: volmax.sh sets "Capture Volume" to +12 dB on each codec's own scale --------------------------------------
 # The template's 39 is +12 dB on Realtek ADCs (0 dB at step 0x17, 0.75 dB steps). The Conexant CX8200 of the HP Elite x2 1012 G2 (14f12008,
