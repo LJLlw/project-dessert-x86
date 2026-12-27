@@ -3,7 +3,7 @@
  * Host unit tests for Validity 9x backend (validity.h):
  *  - Exact SHA-256 vector cross-checks against python-validity (PRF/DMI hwkey,
  *    bitpack, calibration average/process, and build_cmd_02 for 0x0199, 0x00db and HP's 0x1825, 0x0581)
- *  - SID <-> gbOS template-name round-trip & dual-boot safety (Windows/Linux SIDs)
+ *  - SID <-> template-name round-trip & dual-boot safety (Windows/Linux SIDs)
  *  - Full simulated Validity 138a:0097 sensor: TLS 1.2 handshake (including every
  *    Synaptics wire quirk), encrypted commands, calibration + clean-slate caching,
  *    interrupt URB capture, enroll, identify, template policy, delete, and cancel.
@@ -282,7 +282,7 @@ static void test_0092_vectors(void)
 	assert(strcmp(validity_fwext_name(&s), "6_07f_Lenovo.xpfwext") == 0);
 }
 
-/* ---- 2. SID <-> gbOS name mapping & dual-boot safety ---- */
+/* ---- 2. SID <-> template name mapping & dual-boot safety ---- */
 
 static void test_sid_mapping(void)
 {
@@ -1153,7 +1153,7 @@ static void test_simulated_sensor_flow(uint16_t pid, uint16_t minor, uint16_t ty
 	assert(vsim.ep82_buf);
 	memset(vsim.part6, 0xff, sizeof(vsim.part6));
 
-	/* Pre-populate a Windows Hello user (finger 99) and a stale gbOS live template (finger 88) */
+	/* Pre-populate a Windows Hello user (finger 99) and a stale live template (finger 88) */
 	vsim.users[0].used = true;
 	vsim.users[0].dbid = 8;
 	vsim.users[0].finger_dbid = 9;

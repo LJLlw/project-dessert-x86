@@ -2851,7 +2851,7 @@ static inline int validity_sensor_open(struct validity *s)
 	return validity_calibrate(s);
 }
 
-/* ---- On-chip database & gbOS SID mapping (db.py + sid.py) ---- */
+/* ---- On-chip database & template-name SID mapping (db.py + sid.py) ---- */
 
 static inline bool validity_name_to_identity(const char *uid, uint8_t out[0x4c])
 {

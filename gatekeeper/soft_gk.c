@@ -9,7 +9,7 @@
  *   verify   signs salt and attempt again; if the signature is the same the password was right, and the caller gets an auth token
  *
  * !! Handles made by every earlier version are in use. Their layout, HANDLE_KEY and signature() can never change: people would be locked out
- * !! of their laptops. gatekeeper/test.sh checks that with handles made earlier.
+ * !! of their laptops. gatekeeper/test.py checks that with handles made earlier.
  *
  * What it is not: a protection against somebody who can read the disk. The keys are here for all to read, and nothing slows down guessing
  * except Android itself.
@@ -40,7 +40,6 @@ int CRYPTO_memcmp(const void *a, const void *b, size_t size);
 typedef struct AIBinder AIBinder;
 typedef struct AIBinder_Class AIBinder_Class;
 typedef struct AParcel AParcel;
-typedef struct AStatus AStatus;
 typedef int32_t status;					/* 0: good */
 #define UNKNOWN_TRANSACTION (-74)
 AIBinder_Class *AIBinder_Class_define(const char *interface, void *(*create)(void *), void (*destroy)(void *),
@@ -57,11 +56,6 @@ status AParcel_writeInt32(AParcel *parcel, int32_t value);
 status AParcel_writeInt64(AParcel *parcel, int64_t value);
 status AParcel_writeByteArray(AParcel *parcel, const int8_t *bytes, int32_t size);	/* size -1: null */
 status AParcel_writeString(AParcel *parcel, const char *text, int32_t length);
-int32_t AParcel_getDataPosition(const AParcel *parcel);
-status AParcel_setDataPosition(const AParcel *parcel, int32_t position);
-status AParcel_writeStatusHeader(AParcel *parcel, const AStatus *result);
-AStatus *AStatus_newOk(void);
-void AStatus_delete(AStatus *result);
 
 /* ---- the formats ---- */
 #define INTERFACE "android.hardware.gatekeeper.IGatekeeper"
@@ -114,32 +108,33 @@ static status read_bytes(const AParcel *in, struct bytes *bytes)
 	return AParcel_readByteArray(in, bytes, allocate_bytes);
 }
 
-static void write_no_error(AParcel *out)
+/*
+ * Every answer begins with 0, "no error". What follows it is a parcelable: 1 for "not null", its size, its fields. The size counts itself and the
+ * fields, and since all fields but one have a fixed size, it is known before anything is written.
+ */
+#define INT 4
+#define LONG 8
+#define ARRAY(size) (INT + ((size) + 3) / 4 * 4)			/* its length, and its bytes up to a multiple of 4 */
+#define PARCELABLE(fields) (INT + INT + (fields))
+
+static void answer(AParcel *out)
 {
-	AStatus *fine = AStatus_newOk();
-
-	AParcel_writeStatusHeader(out, fine);
-	AStatus_delete(fine);
-}
-
-/* A parcelable is "not null" (1), its size with the size field itself, and its fields. The size is filled in by close_parcelable(). */
-static int32_t open_parcelable(AParcel *out)
-{
-	int32_t size_field;
-
-	AParcel_writeInt32(out, 1);
-	size_field = AParcel_getDataPosition(out);
 	AParcel_writeInt32(out, 0);
-	return size_field;
 }
 
-static void close_parcelable(AParcel *out, int32_t size_field)
+static void parcelable(AParcel *out, int32_t fields)
 {
-	int32_t end = AParcel_getDataPosition(out);
+	AParcel_writeInt32(out, 1);
+	AParcel_writeInt32(out, INT + fields);
+}
 
-	AParcel_setDataPosition(out, size_field);
-	AParcel_writeInt32(out, end - size_field);
-	AParcel_setDataPosition(out, end);
+/* How both responses begin: the verdict, and how many milliseconds to wait before the next attempt (we never ask for that). */
+static void response(AParcel *out, bool good, int32_t more_fields)
+{
+	answer(out);
+	parcelable(out, INT + INT + more_fields);
+	AParcel_writeInt32(out, good ? RIGHT : WRONG);
+	AParcel_writeInt32(out, 0);
 }
 
 /* ---- passwords ---- */
@@ -184,7 +179,7 @@ static status enroll(const AParcel *in, AParcel *out)
 {
 	struct bytes old_handle = {}, old_password = {}, password = {};
 	struct handle handle = {};
-	int32_t uid, response;
+	int32_t uid;
 	bool replace, good = true;
 	status error;
 
@@ -207,13 +202,9 @@ static status enroll(const AParcel *in, AParcel *out)
 	}
 	INFO("enroll user %d, %s password: %s", uid, replace ? "another" : "first", good ? "done" : "the old one is wrong");
 
-	write_no_error(out);
-	response = open_parcelable(out);
-	AParcel_writeInt32(out, good ? RIGHT : WRONG);
-	AParcel_writeInt32(out, 0);					/* wait this long before the next attempt */
+	response(out, good, LONG + ARRAY(good ? sizeof(handle) : 0));
 	AParcel_writeInt64(out, good ? handle.user : 0);
 	AParcel_writeByteArray(out, good ? (const int8_t *)&handle : NULL, good ? (int32_t)sizeof(handle) : -1);
-	close_parcelable(out, response);
 done:
 	free(old_handle.data);
 	free(old_password.data);
@@ -226,8 +217,8 @@ static status verify(const AParcel *in, AParcel *out)
 {
 	struct bytes stored = {}, password = {};
 	struct handle handle = {};
-	uint8_t mac[SHA256_SIZE];
-	int32_t uid, response, token, time;
+	uint8_t mac[SHA256_SIZE] = {};
+	int32_t uid, mac_size, token;
 	int64_t challenge, now_ms = 0;
 	bool good;
 	status error;
@@ -250,21 +241,18 @@ static status verify(const AParcel *in, AParcel *out)
 		hmac(TOKEN_KEY, &text, sizeof(text), mac);
 	}
 
-	write_no_error(out);
-	response = open_parcelable(out);
-	AParcel_writeInt32(out, good ? RIGHT : WRONG);
-	AParcel_writeInt32(out, 0);					/* wait this long before the next attempt */
-	token = open_parcelable(out);					/* HardwareAuthToken, empty when the password was wrong */
+	/* The response holds a HardwareAuthToken, and that holds a Timestamp. After a wrong password there is nothing in them. */
+	mac_size = good ? SHA256_SIZE : 0;
+	token = 3 * LONG + INT + PARCELABLE(LONG) + ARRAY(mac_size);
+	response(out, good, PARCELABLE(token));
+	parcelable(out, token);
 	AParcel_writeInt64(out, good ? challenge : 0);
 	AParcel_writeInt64(out, handle.user);
 	AParcel_writeInt64(out, 0);					/* authenticator: none, this was a password */
 	AParcel_writeInt32(out, good ? TOKEN_FOR_PASSWORD : 0);
-	time = open_parcelable(out);
+	parcelable(out, LONG);
 	AParcel_writeInt64(out, now_ms);
-	close_parcelable(out, time);
-	AParcel_writeByteArray(out, good ? (const int8_t *)mac : NULL, good ? SHA256_SIZE : 0);
-	close_parcelable(out, token);
-	close_parcelable(out, response);
+	AParcel_writeByteArray(out, (const int8_t *)mac, mac_size);
 done:
 	free(stored.data);
 	free(password.data);
@@ -282,13 +270,13 @@ static status call(AIBinder *binder, uint32_t what, const AParcel *in, AParcel *
 		return verify(in, out);
 	case DELETE_USER:						/* there is nothing stored that could be deleted */
 	case DELETE_ALL_USERS:
-		write_no_error(out);
+		answer(out);
 		return 0;
 	case GET_VERSION:
-		write_no_error(out);
+		answer(out);
 		return AParcel_writeInt32(out, 1);
 	case GET_HASH:
-		write_no_error(out);
+		answer(out);
 		return AParcel_writeString(out, INTERFACE_HASH, sizeof(INTERFACE_HASH) - 1);
 	}
 	return UNKNOWN_TRANSACTION;

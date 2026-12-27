@@ -11,7 +11,7 @@ Qualcomm X20, USB `413c:81d7`). This folder runs that engine for Android:
 | `compat/` | the 5 platform calls the code uses that the NDK lacks (libbase logging and properties, `android_get_control_socket`, 4 libbinder_ndk platform calls) |
 | `aidl/` | AOSP's frozen `android.hardware.gnss` version 6 (Android 17's framework matrix takes 2-7) |
 | `build.sh` | NDK r27d build of `usb/modem/dessert_modemd` and `usb/modem/dessert_gnss` (no AOSP tree) |
-| `qemu_test.sh` | Binder test on Google's own servicemanager, VINTF and `features.xml` (local images only), see below |
+| `qemu_test.py` | Binder test on Google's own servicemanager, VINTF and `features.xml` (local images only), see below |
 
 How it runs (`usb/hook.sh`, `# --- gps service`): only where `hwdetect.sh dessert_wwan_load` loaded the modem drivers
 (`kernel/dessert_wwan`, `WWAN=` in dessert.cfg) and `GPS` is not `0`. Two kinds of modem:
@@ -32,6 +32,6 @@ Check on a boot: stage0-dmesg `hwdetect: wwan: modem 413c:81d7: loaded ...` (or 
 (each GNSS strategy and its result) and `pc-gnss`; `adb shell /postinstall/dessert/modem/dessert_modemd --report`.
 
 Tests: `tools/test_gps.sh` (hook wiring, host), `tools/test_wwan.sh` (which modems start it, USB and simulated PCIe),
-`tools/test_modem_finder.sh` (`pc-modemd`'s finder on simulated sysfs: iosm, t7xx, MHI and USB layouts), `modem/qemu_test.sh` (a fake daemon feeds NMEA: the client gets version 6, the
+`tools/test_modem_finder.sh` (`pc-modemd`'s finder on simulated sysfs: iosm, t7xx, MHI and USB layouts), `modem/qemu_test.py` (a fake daemon feeds NMEA: the client gets version 6, the
 location, satellites and NMEA through Google's servicemanager; the real daemon stays up without a modem). Neither has a modem:
 whether the DW5821e's engine starts is only known on the laptop.

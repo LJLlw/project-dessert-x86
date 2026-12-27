@@ -12,7 +12,6 @@ echo "== Intel HAL camera test $(date) on $(uname -r) $(sed -n 's/.*\(#[0-9]*\).
 ls -l $G/ipu6hal 2>&1
 cat $G/ipu6hal/intel-ipu6-psys.ko.kernel 2>&1
 grep -E '^CAMERA_(LIBCAMERA|INTEL_[A-Z_]*|IDLE_STOP|REAR_ROTATION)=' $G/dessert.cfg
-grep -h 'lab marker' $L/stage0-dmesg.txt $L/kmsg.log 2>/dev/null | tail -n 1
 restart=0
 bind() {	# bind $1 (stick test copy) over $2 (installed) when they differ
 	[ -s "$1" ] || return 0

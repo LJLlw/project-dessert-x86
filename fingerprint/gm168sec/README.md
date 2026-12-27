@@ -1,60 +1,39 @@
-# Project Dessert x86 fingerprint HAL — Goodix 27c6:533c (Dell XPS 13 9310)
+# Goodix 27c6:533c (Dell XPS 13 9310)
 
-Drop-in `dessert_fp` binary for an existing Project Dessert x86 install. **Not** a full
-OS image build. Status 26 Nov 2026: builds and links (Milan + stub
-variants); never run against a sensor. Read `PORT_PLAN.md` before
-installing, and do the Ubuntu open-driver gate in `README_TEST.md`
-first.
+This reader does not compare fingers itself, as our other readers do. It sends encrypted pictures over USB, and the computer compares them. So
+it has a service of its own, `usb/dessert_fp_533c`; `usb/hook.sh` starts it when the reader is there.
 
-## Binaries (built 26 Nov 2026, NDK r27c Clang 18, API 35)
+**It has never run with a real reader.** What is tested, without one, is the protocol, the encryption against OpenSSL, and the matcher with
+drawn fingers (`build.sh`). How well real fingers are told apart is not known.
 
-| file | what | size |
-|---|---|---|
-| `dessert_fp` | HAL with the Milan matcher | 374,712 bytes |
-| `dessert_fp_stub` | HAL with the matcher stubbed out (probes/registers; enroll/identify refuse with `GM168SEC_ERR_NO_MATCHER`) | 60,368 bytes |
+| | |
+|---|---|
+| `dessert_fp_533c.c`, `_policy.h`, `fp_log.h` | Android's side: the fingerprint service |
+| `gm168sec_hal.h`, `gm168sec_config.h` | the reader's side: USB, TLS, calibration, pictures, stored fingers |
+| `matcher.c` | from there to Milan |
+| `milan/` | Milan, the matcher of goodix53x5-libfprint |
+| `glib/glib.h` | the little of GLib that Milan uses; Android has none |
+| `test.c`, `build.sh` | `build.sh` tests, `build.sh android` builds the service |
 
-Both are ELF 64-bit LSB PIE, x86-64, interpreter
-`/system/bin/linker64`, `NEEDED libc libbinder_ndk liblog libdl libz
-libcrypto`, `BIND_NOW`.
+## What to look for in the log (`fingerprint.txt` in the logs of a start)
 
-## Sources
+- `533c: firmware GF5288_GM168SEC_APP_13016`: the firmware this was written for. Another one may use other commands.
+- `533c: chip id 0x00220ca1`
+- `533c: sensor PSK hash is not the held PSK's hash`: the reader has another key than the one from the factory (32 zero bytes), for example
+  from Windows. The service never writes a key, so it ends there.
+- `claim interface 0 failed`: the kernel's `cdc_acm` still holds the reader. `hook.sh` takes it away before the service starts.
 
-- `dessert_fp_533c.c` — upstream AIDL v4 plumbing, adapted (see `PORT_PLAN.md`
-  for the adaptation list)
-- `gm168sec_hal.h` — 533c usbfs backend ported from PR #334 (GM168SEC
-  transport, TLS-PSK, FDT, capture, host template files)
-- `gm168sec_config.h` — 256-byte default config blob (from
-  `device/calibration.c:238`)
-- `dessert_fp_533c_policy.h` — template-deletion policy (host files,
-  not sensor entries)
-- `fp_log.h` — log lines (liblog + `--log` file copy)
-- `milan/src/` — vendored Milan matcher (43 `.c` files)
-- `milan/milan_shim.h` — glib replacement (installed as `glib.h`)
-- `milan/milan_matcher.c` — Milan wiring (`gm_matcher_*`)
-- `milan/milan_matcher_stub.c` — stub matcher
-- `milan/milan-audit.md` — the Milan-on-Bionic decision record
+One touch has to give one answer. Several `onAuthenticationFailed` in a second mean that the service did not wait for the finger to go; Android
+then locks fingerprints for 30 seconds.
 
-## Build & test
+Fingers are stored as Milan makes them in `/data/vendor/crosfp/dessert_fp/tpl-*.bin`. The reader keeps nothing.
 
-- `./build.sh --android` — build the HAL (Milan)
-- `./build.sh --android --stub` — build the HAL (stub matcher)
-- `./build.sh --host` — host test harness (gcc + system OpenSSL)
-- `./build.sh --all` — host tests, then the HAL
+## Where it comes from
 
-## Install & test
+The protocol and Milan are from [goodix53x5-libfprint](https://github.com/seaweeduk/goodix53x5-libfprint), pull request 334 (commit 52584a5),
+LGPL-2.1 or later, like everything here that has no other notice. kanaan360 brought it to Android. In `milan/`, these places differ from the
+original and say so:
 
-- `README_TEST.md` — install steps, milestones (probe → enroll →
-  lock-screen authenticate), logs to capture, revert
-- `hook-533c.patch` — `usb/hook.sh` + `usb/gbos.cfg` patch (applies
-  to upstream `gbos-x86` at HEAD `284769a`; extends the exact-ID
-  check to 533c, unbinds `cdc_acm`, keeps `FINGERPRINT=0` opt-out)
-- `PORT_PLAN.md` — what was ported, what was left out, known risks
-- `host_test/` — host test harness (`test_gm168sec.c`, `Makefile`)
-
-## The one-line summary
-
-The 533c is not match-on-chip: the sensor streams encrypted frames
-over USB (TLS-PSK, all-zero PSK) and matching runs on the host in the
-Milan runtime. The HAL is upstream's AIDL shell + a new blocking
-usbfs backend + the vendored Milan matcher, built with the NDK
-against API-35 stubs plus a generated libcrypto link stub.
+- `print.c`, `print.h`: without the functions that pack a finger for libfprint;
+- `template/codec.c`: the CRC-32 from zlib in place of libdeflate, which is the same sum;
+- `enrollment/template.c`, `match/info.c`, `match/lifecycle.c`, `match/study.c`: without libfprint headers that they did not use.

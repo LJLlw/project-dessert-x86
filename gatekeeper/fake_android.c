@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 /*
- * The libraries soft_gk.c uses, for gatekeeper/test.sh on a PC: a parcel is a growing array, "random" numbers count up, the clock stands still.
+ * The libraries soft_gk.c uses, for gatekeeper/test.py on a PC: a parcel is a growing array, "random" numbers count up, the clock stands still.
  *
  *   soft_gk_test < calls      each line is one call: its number, then "i VALUE", "l VALUE" and "b HEX" (or "b -" for null) as arguments
  *
@@ -72,11 +72,6 @@ int32_t AParcel_writeInt32(AParcel *p, int32_t v) { put(p, &v, 4); return 0; }
 int32_t AParcel_writeInt64(AParcel *p, int64_t v) { put(p, &v, 8); return 0; }
 int32_t AParcel_writeByteArray(AParcel *p, const int8_t *bytes, int32_t size) { put(p, &size, 4); if (size > 0) put(p, bytes, size); return 0; }
 int32_t AParcel_writeString(AParcel *p, const char *text, int32_t length) { put(p, &length, 4); put(p, text, length); return 0; }
-int32_t AParcel_getDataPosition(const AParcel *p) { return p->position; }
-int32_t AParcel_setDataPosition(const AParcel *p, int32_t position) { ((AParcel *)p)->position = position; return 0; }
-int32_t AParcel_writeStatusHeader(AParcel *p, const void *status) { (void)status; return AParcel_writeInt32(p, 0); }
-void *AStatus_newOk(void) { return malloc(1); }
-void AStatus_delete(void *status) { free(status); }
 
 void ABinderProcess_joinThreadPool(void)
 {

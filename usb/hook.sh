@@ -17,9 +17,6 @@ if [ ! -c /dev/null ]; then
   fi
 fi
 
-# Updater lab test (branch lab/updater-test only, never on main): the published test update changes this number
-log "hook: Project Dessert x86 lab marker 91"
-
 # --- helpers for Google's files ---
 # Each says in the log whether it worked, with WHAT; a file that this Google build does not have is no error.
 dessert_over() { # OURS GOOGLES WHAT
@@ -814,7 +811,7 @@ dessert_thermal_config() {
 }
 # --- end thermal HAL config ---
 # $1 = new root. THERMAL_CONFIG=0 in dessert.cfg keeps Google's files. Same two paths as dessert_latitude_thermal_config.
-# (THERMAL_HAL is the other switch: 1 replaces Google's thermal HAL itself, dessert_thermal_hal_select.)
+# (THERMAL_HAL is the other switch: 1 replaces Google's thermal HAL itself, dessert_temperature_service.)
 dessert_generic_thermal_config() {
   [ "${THERMAL_CONFIG:-1}" = 0 ] && { log "hook: thermal HAL: Google's config kept (THERMAL_CONFIG=0)"; return 0; }
   if ! dessert_thermal_config > /tmp/thermal_info_config.json; then
@@ -827,45 +824,38 @@ dessert_generic_thermal_config() {
   done
   log "hook: thermal HAL: CPU package sensor x86_pkg_temp, report only ($_gt_done path(s))"
 }
-# Open thermal HAL (thermal/ in the repo, usb/dessert_thermal_hal on the stick), on unless THERMAL_HAL=0 in dessert.cfg (a laptop's own
-# dessert.cfg is never updated, so an install older than the key gets the default too). Google's Pixel
-# thermal HAL looks for zones only its own laptops have, thousands of times per boot (HANDOFF.md 2026-12-03). Ours reads whatever
-# /sys/class/thermal offers. There can only be one IThermal/default, so Google's is not started (dessert_thermal_hal_hide_google). Putting ours
-# over Google's program would not do: init has no SELinux domain for a file from the volume and starts it only with a seclabel line.
-# DESSERT_THERMAL_HAL_RC: our service for dessert.rc, empty when Google's stays.
-dessert_thermal_hal_select() {
-  DESSERT_THERMAL_HAL_RC=
-  [ "${THERMAL_HAL:-1}" = 0 ] && { log "hook: thermal HAL: Google's (THERMAL_HAL=0)"; return 0; }
-  [ -x "$G/dessert_thermal_hal" ] || { log "hook: thermal HAL: dessert_thermal_hal missing or not executable, Google's stays"; return 0; }
-  DESSERT_THERMAL_HAL_RC="service dessert_thermal_hal /postinstall/dessert/dessert_thermal_hal
-    interface aidl android.hardware.thermal.IThermal/default
-    seclabel u:r:hal_thermal_default:s0
-    class hal
-    user system
-    group system
-    priority -10"
-  log "hook: thermal HAL: open dessert_thermal_hal selected (THERMAL_HAL=${THERMAL_HAL:-unset, default 1})"
+# The temperature service. Android asks one service, called IThermal/default, how warm the computer is. Google's knows only the sensors of
+# Google's own laptop and searches for them thousands of times per boot. Ours (thermal/, dessert/dessert_thermal_hal) reads what
+# /sys/class/thermal has. It runs unless dessert.cfg says THERMAL_HAL=0; an older dessert.cfg without that line means yes.
+# Two services with the same name fight over it (boot 72), so when ours runs, Google's must not be started at all. Binding our program over
+# Google's is no way out: init starts a file from the stick only when its service has a seclabel line.
+#   dessert_temperature_service        puts our service into DESSERT_THERMAL_RC, for dessert.rc; empty = Google's runs
+#   dessert_temperature_google_off R   R: the new root. Empties the .rc file that starts Google's
+dessert_temperature_service() {
+  DESSERT_THERMAL_RC=
+  if [ "${THERMAL_HAL:-1}" = 0 ]; then
+    log "hook: thermal HAL: Google's, as THERMAL_HAL=0 says"
+  elif [ -x "$G/dessert_thermal_hal" ]; then
+    set -- 'class hal' 'user system' 'group system' 'priority -10' 'seclabel u:r:hal_thermal_default:s0' \
+      'interface aidl android.hardware.thermal.IThermal/default'
+    DESSERT_THERMAL_RC="service dessert_thermal_hal /postinstall/dessert/dessert_thermal_hal$(printf '\n    %s' "$@")"
+    log "hook: thermal HAL: ours"
+  else
+    log "hook: thermal HAL: Google's, because dessert/dessert_thermal_hal is missing or not executable"
+  fi
 }
-# $1 = new root. Empties Google's thermal-service rc (its service and the property trigger that starts it). Its name
-# follows the HAL binary: android.hardware.thermal-service.pixel.rc up to build 16833189, .desktop.rc since 17068098 (the
-# old fixed name missed it: both HALs registered IThermal/default and Google's, started last, won; boot 72). Any name.
-dessert_thermal_hal_hide_google() {
-  [ -n "${DESSERT_THERMAL_HAL_RC:-}" ] || return 0
-  : > /tmp/empty.rc
-  _th_found=0
-  for _th_rc in "$1"/vendor/etc/init/android.hardware.thermal-service.*.rc; do
-    [ -f "$_th_rc" ] || continue
-    _th_found=1; _th_name=${_th_rc##*/}
-    if mount --bind /tmp/empty.rc "$_th_rc"; then
-      log "hook: thermal HAL: Google's ${_th_name%.rc} not started"
-    else
-      log "hook: thermal HAL: cannot hide Google's $_th_name, both HALs will try to register IThermal/default"
-    fi
+dessert_temperature_google_off() {
+  [ -z "$DESSERT_THERMAL_RC" ] && return
+  # The file is called after the kind of computer: "pixel" until build 16833189, "desktop" since 17068098. So take whatever is there.
+  set -- "$1"/vendor/etc/init/android.hardware.thermal-service.*.rc
+  if [ ! -e "$1" ]; then log "hook: thermal HAL: Google's was not found under the name we know. If it runs, it is in the way of ours"; return; fi
+  : > /tmp/nothing.rc
+  for _rc; do
+    if mount --bind /tmp/nothing.rc "$_rc"; then _tm="is off"; else _tm="could NOT be switched off and is in the way of ours"; fi
+    log "hook: thermal HAL: Google's (${_rc##*/}) $_tm"
   done
-  [ "$_th_found" = 1 ] || log "hook: thermal HAL: no Google thermal-service rc found (vendor/etc/init/android.hardware.thermal-service.*.rc); if Google's HAL starts, both register IThermal/default"
 }
-
-# --- gps service (tested by tools/test_gps.sh and modem/qemu_test.sh) ---
+# --- gps service (tested by tools/test_gps.sh and modem/qemu_test.py) ---
 # GPS from the built-in WWAN modem (Dell DW5821e) through modem/ (CapivaOS pc-modemd and GNSS HAL, Apache-2.0). Google's image has
 # no GNSS HAL, and its features.xml marks the GPS feature unavailable ("AL is not designed to have GPS support by default").
 # Only where dessert_wwan_load (hwdetect.sh) loaded the drivers for a modem (DESSERT_WWAN_MODEM) and GPS is not 0 (dessert.cfg):
@@ -970,122 +960,103 @@ dessert_configure_kvm_trace() {
   fi
 }
 
-# --- software rendering for GPUs Google's image has no driver for (AMD) -- dessert_gpu_* functions ---
-# Google's system draws with Vulkan, and has one Vulkan driver: Intel's, for the 9th generation of graphics (Skylake) and later. Its memory
-# for pictures (minigbm: libminigbm_gralloc.so, libgbm.so) knows no AMD cards either. For all other computers this puts another Vulkan driver
-# over vulkan.intel.so, so no property has to change: RADV for AMD, hasvk for Intel's 7th and 8th generation, or SwiftShader, which draws on
-# the processor and works everywhere; and minigbm with plain memory for "amdgpu", which
-# lets the CPU driver lock any buffer (tools/patch_minigbm.py amdgpu; likewise libgbm.so).
-# GPU_SOFTWARE in dessert.cfg: auto = as said above, 1 = always, 0 = never. tools/test_gpu_select.sh tests this part, with SYSFS= and
-# NEWROOT= instead of /sys and /new. The checksums are those of Google's files: another file is left alone.
+# --- graphics (tools/test_gpu_select.sh, with SYSFS= and NEWROOT= instead of /sys and /new) ---
+# Everything Android shows is drawn with Vulkan, and Google's image has a single Vulkan driver: vulkan.intel.so, for Intel graphics from the
+# 9th generation (Skylake) on. Its allocator for pictures, minigbm (libminigbm_gralloc.so, libgbm.so), has no idea of AMD either.
+# On any other computer one of our drivers takes the place of vulkan.intel.so, so that no property needs to change:
+#   radv          AMD
+#   hasvk         Intel's 7th and 8th generation (tools/radv-android/build.sh with VK=intel_hasvk)
+#   swiftshader   everything else: the processor draws
+# together with a minigbm that also takes "amdgpu" and uses plain memory, which the processor can read (tools/patch_minigbm.py amdgpu).
+# In dessert.cfg: GPU_SOFTWARE  auto, 1 = always ours, 0 = always Google's;  GPU_VULKAN  auto or the name of one of the three.
+#
+# Checksums of the files of Google's that may be replaced; anything else is left alone. The names of these three lines are fixed:
+# tools/port_build.py and, on laptops with an older version, sysupdate.sh read them from this file to judge a new Google build.
 DESSERT_GRALLOC_SHA=d48536951fd0e9643e71a5c8843e90833ce3e212e182782185470e2fbbfad673
 DESSERT_LIBGBM_SHA=64a0f2537a5917822cb3f538dc74229e7ccf4ca45a30265bb97f742678ba294e
-# vulkan.intel.so is replaced whole (nothing of it is reused), so every Google build's copy is listed: 16833189, 17068098.
-# tools/port_build.py checks these three against a new build (FAIL when the new copy is not listed).
+# 16833189, 17068098. This file is replaced as a whole, so a new one only has to be added.
 DESSERT_VKINTEL_SHA="5c687450523ea9ed9e8d4d9cc98ef4fef6c8d592d46db4bf425ad571dc6f7c73 1fd3a1230c4bbd3815d958d305548b7dd2d74f6ad84e7dfa6f96819352dfa5b3"
-dessert_gpu_cards() { # a line "cardN driver" for each graphics card; the driver is "none" while there is none
-  for _gc in ${SYSFS:-/sys}/class/drm/card*; do
-    case ${_gc##*/} in *-*|'card*') continue ;; esac      # card0-eDP-1 is an output of card0
-    _gd=none; [ -e "$_gc/device/driver" ] && _gd=$(basename "$(readlink "$_gc/device/driver")")
-    echo "${_gc##*/} $_gd"
+
+# Every graphics card on a line, "card0 i915"; "none" instead of the driver when it has none yet.
+dessert_gpu_cards() {
+  ls "${SYSFS:-/sys}/class/drm" 2>/dev/null | grep -x 'card[0-9]*' | while read -r _card; do
+    _driver=$(readlink "${SYSFS:-/sys}/class/drm/$_card/device/driver") || _driver=none
+    echo "$_card ${_driver##*/}"
   done
 }
-# The firmware's picture and the kernel's test card are cards too, but nothing can draw with them.
-dessert_gpu_real() { case $1 in none|simpledrm|simple-framebuffer|efifb|vesafb|vkms) return 1 ;; esac; }
-dessert_gpu_intel_pci() { # PCI ids of Intel's graphics in this computer; fails when there is none
-  _gi=1
-  for _gp in ${SYSFS:-/sys}/bus/pci/devices/*; do
-    case "$(cat "$_gp/vendor" "$_gp/class" 2>/dev/null | tr '\n' ' ')" in
-      "0x8086 0x03"*) _gi=0; cat "$_gp/device" 2>/dev/null ;;
-    esac
+# The cards that can draw. The others are the picture the firmware left behind and the kernel's pretended card.
+dessert_gpu_drawing() { dessert_gpu_cards | grep -vE ' (none|simpledrm|simple-framebuffer|efifb|vesafb|vkms)$'; }
+# The PCI numbers (0x9a49) of Intel's graphics, whether they have a driver or not. PCI class 03: display.
+dessert_gpu_intel_ids() {
+  grep -l '^0x03' "${SYSFS:-/sys}"/bus/pci/devices/*/class 2>/dev/null | while read -r _class; do
+    [ "$(cat "${_class%/*}/vendor")" != 0x8086 ] || cat "${_class%/*}/device"
   done
-  return $_gi
 }
-# Whether Google's driver takes this Intel graphics ($1 = its kernel driver, if any): not before the 9th generation. The kernel log says it,
-# or the PCI id does while no driver is loaded.
-dessert_gpu_intel_has_vulkan() {
-  [ "${1:-}" = xe ] && return 0
-  dmesg 2>/dev/null | grep -qiE 'integrated display version [1-8]([^0-9]|$)|found (sandybridge|ivybridge|valleyview|haswell|broadwell|cherryview)' && return 1
-  for _gv in $(dessert_gpu_intel_pci | tr A-F a-f); do
-    case $_gv in
-      0x010*|0x011*|0x012*|0x015*|0x016*) return 1 ;;      # 6th, 7th: Sandy Bridge, Ivy Bridge
-      0x04*|0x0a*|0x0c*|0x0d*|0x0f*) return 1 ;;           # 7th: Haswell, Bay Trail
-      0x16*|0x22*) return 1 ;;                             # 8th: Broadwell, Cherry Trail
-    esac
-  done
-  return 0
+# Is Intel's graphics here older than the 9th generation? By PCI number: 010-012 Sandy Bridge, 015-016 Ivy Bridge, 04 0a 0c 0d Haswell, 0f Bay
+# Trail, 16 Broadwell, 22 Cherry Trail. Or by what i915 wrote into the kernel log: "... integrated display version 7.00 ...".
+dessert_gpu_intel_old() {
+  dessert_gpu_intel_ids | grep -qiE '^0x(01[01256]|0[4acdf]|16|22)' ||
+    dmesg 2>/dev/null | grep -qiE 'integrated display version [1-8]\.'
 }
-# GPU_SW=1: Google's own driver cannot be used, take one of ours. Without any Intel graphics, wait SECONDS for the other card's driver: amdgpu
-# takes a while and loads some twenty firmware files.
-dessert_gpu_decide() { # SECONDS
-  GPU_SW=0
-  case ${GPU_SOFTWARE:-auto} in
-    0) log "hook: software rendering: off (GPU_SOFTWARE=0)"; return 0 ;;
-    1) GPU_SW=1; log "hook: software rendering: on (GPU_SOFTWARE=1)"; return 0 ;;
+# Who draws: "google REASON" or "ours REASON", or nothing as long as there is no card to judge by. Intel goes first: in a laptop with a second
+# card the screen is on Intel's. xe has no old cards.
+dessert_gpu_judge() {
+  _drawing=$(dessert_gpu_drawing)
+  case $_drawing in
+    *' xe'*) echo "google Intel graphics with xe" ;;
+    *) if [ -n "$(dessert_gpu_intel_ids)" ] || echo "$_drawing" | grep -q ' i915$'; then
+         if dessert_gpu_intel_old; then echo "ours Intel graphics older than the 9th generation"; else echo "google Intel graphics"; fi
+       elif [ -n "$_drawing" ]; then echo "ours no Intel graphics, but" $_drawing
+       fi ;;
   esac
-  _gw=0
-  while :; do
-    _gintel= _gother=
-    while read -r _gn _gd; do
-      case $_gd in
-        i915|xe) _gintel=$_gd ;;
-        ?*) dessert_gpu_real $_gd && _gother="$_gother $_gn:$_gd" ;;
-      esac
-    done <<CARDS
-$(dessert_gpu_cards)
-CARDS
-    if [ -n "$_gintel" ] || dessert_gpu_intel_pci > /dev/null; then
-      if dessert_gpu_intel_has_vulkan "$_gintel"; then
-        log "hook: software rendering: off (Intel graphics${_gintel:+, $_gintel}: Google's driver)"
-      else
-        GPU_SW=1; log "hook: software rendering: on (Intel graphics${_gintel:+, $_gintel} from before the 9th generation: hasvk or SwiftShader)"
-      fi
-      return 0
-    fi
-    [ -z "$_gother" ] && [ $_gw -lt ${1:-0} ] || break
-    sleep 1; _gw=$((_gw+1))
-  done
-  if [ -n "$_gother" ]; then
-    GPU_SW=1; log "hook: software rendering: on (no Intel graphics;$_gother after ${_gw}s)"
-  else
-    log "hook: software rendering: off (no graphics driver after ${_gw}s; cards: $(dessert_gpu_cards | tr '\n' ' '))"
+}
+# Sets GPU_SW: 1 = one of our drivers. $1: seconds to wait for a card; amdgpu first loads some twenty firmware files.
+dessert_gpu_choose() {
+  GPU_SW=0 _waited=0
+  case ${GPU_SOFTWARE:-auto} in
+    [01]) GPU_SW=$GPU_SOFTWARE _judged="x GPU_SOFTWARE=$GPU_SOFTWARE" ;;
+    *) until _judged=$(dessert_gpu_judge); [ -n "$_judged" ] || [ $_waited -ge $1 ]; do sleep 1; _waited=$((_waited + 1)); done
+       case $_judged in ours*) GPU_SW=1 ;; '') _judged="x no card that can draw: $(dessert_gpu_cards | tr '\n' ' ')" ;; esac ;;
+  esac
+  [ $GPU_SW = 1 ] && _onoff=on || _onoff=off
+  log "hook: software rendering: $_onoff (${_judged#* }; waited $_waited s)"
+}
+# dessert_gpu_replace WHAT OUR_FILE GOOGLES_FILE CHECKSUMS: puts dessert/patched/OUR_FILE over vendor/lib64/GOOGLES_FILE
+dessert_gpu_replace() {
+  _theirs=${NEWROOT:-/new}/vendor/lib64/$3 _sum=$(sha256sum "${NEWROOT:-/new}/vendor/lib64/$3")
+  if [ ! -f "$G/patched/$2" ]; then _r="stays Google's: the stick has no dessert/patched/$2"
+  elif ! echo "$4" | tr ' ' '\n' | grep -qx "${_sum%% *}"; then _r="stays Google's: a file we do not know, from a new Google build?"
+  elif ! mount --bind "$G/patched/$2" "$_theirs"; then _r="stays Google's: mount failed"
+  else log "hook: ${GPU_BIND_TAG:-software rendering}: $1 replaced"; return 0
   fi
+  log "hook: ${GPU_BIND_TAG:-software rendering}: $1 $_r"; return 1
 }
-dessert_gpu_bind() { # WHAT PATCHED_FILE GOOGLES_FILE ITS_SHA256...
-  _gt=${GPU_BIND_TAG:-software rendering}
-  if [ ! -f "$G/patched/$2" ]; then log "hook: $_gt: dessert/patched/$2 missing ($1 not replaced; stick too old?)"; return 1; fi
-  case " $4 " in *" $(sha256sum "$3" | cut -d' ' -f1) "*) ;; *) false;; esac || { log "hook: $_gt: $1 NOT replaced (unexpected original, new Google build?)"; return 1; }
-  mount --bind "$G/patched/$2" "$3" && log "hook: $_gt: $1 replaced" || { log "hook: $_gt: $1 bind FAILED"; return 1; }
-}
-# radv, hasvk or swiftshader: which Vulkan driver to use (GPU_VULKAN=radv|hasvk|swiftshader forces one). auto = RADV when the stick has
-# it and amdgpu is bound; hasvk (Mesa's Vulkan driver for Intel Gen 7/7.5/8: Haswell, Broadwell; tools/radv-android/build.sh with
-# VK=intel_hasvk) when the stick has it and i915 drives an Intel GPU older than Gen 9; otherwise SwiftShader.
+# The Vulkan drivers to try, the best one first.
 dessert_gpu_vulkan() {
   case ${GPU_VULKAN:-auto} in
-    swiftshader|radv|hasvk) echo "$GPU_VULKAN"; return 0;;
+    swiftshader) _best= ;;
+    radv|hasvk) _best=$GPU_VULKAN ;;
+    *) case $(dessert_gpu_drawing) in
+         *' amdgpu'*) _best=radv ;;
+         *' i915'*) _best=; ! dessert_gpu_intel_old || _best=hasvk ;;
+         *) _best= ;;
+       esac
+       [ -f "$G/patched/vulkan.$_best.so" ] || _best= ;;      # an older stick
   esac
-  if [ -f "$G/patched/vulkan.radv.so" ] && dessert_gpu_cards | grep -q ' amdgpu$'; then echo radv
-  elif [ -f "$G/patched/vulkan.hasvk.so" ] && dessert_gpu_cards | grep -q ' i915$' && ! dessert_gpu_intel_has_vulkan i915; then echo hasvk
-  else echo swiftshader; fi
+  echo $_best swiftshader
 }
-# Puts the files in place. Without memory for pictures or without a Vulkan driver nothing can be drawn: then GPU_SW goes back to 0 and Google's
-# properties stay. libgbm is for camera and video only, so its failure does not count.
-dessert_gpu_enable() {
-  V=${NEWROOT:-/new}/vendor
-  dessert_gpu_bind "gralloc (minigbm for amdgpu)" libminigbm_gralloc.amdgpu.so $V/lib64/libminigbm_gralloc.so $DESSERT_GRALLOC_SHA || GPU_SW=0
-  dessert_gpu_bind "libgbm (minigbm for amdgpu)" libgbm.amdgpu.so $V/lib64/libgbm.so $DESSERT_LIBGBM_SHA
-  # RADV or hasvk (Mesa, real GPU; see dessert_gpu_vulkan) when chosen and bindable; otherwise SwiftShader. GPU_VK says which one draws
-  # (the CPU stays on Google's power default unless it is SwiftShader; only SwiftShader counts as software rendering for the UI:
-  # ro.dessert.software_rendering below, optimize.sh turns the animations off only then; issue 53).
-  # GPU_VULKAN in dessert.cfg: auto (default), radv, hasvk, swiftshader.
+# Puts our files in place and sets GPU_VK to the driver that draws. Only when that is swiftshader the desktop does without animations
+# (ro.dessert.software_rendering, optimize.sh; issue 53) and the processor runs at full speed.
+# Without the allocator or without a driver there would be no picture: GPU_SW=0 again. Without libgbm only camera and video suffer.
+dessert_gpu_ours() {
   GPU_VK=none
-  case "$(dessert_gpu_vulkan)" in
-    radv) dessert_gpu_bind "Vulkan driver (RADV, AMD GPU)" vulkan.radv.so $V/lib64/hw/vulkan.intel.so "$DESSERT_VKINTEL_SHA" && GPU_VK=radv;;
-    hasvk) dessert_gpu_bind "Vulkan driver (hasvk, Intel Gen 7.5/8 GPU)" vulkan.hasvk.so $V/lib64/hw/vulkan.intel.so "$DESSERT_VKINTEL_SHA" && GPU_VK=hasvk;;
-  esac
-  if [ $GPU_VK = none ]; then
-    dessert_gpu_bind "Vulkan driver (SwiftShader, CPU)" vulkan.swiftshader.so $V/lib64/hw/vulkan.intel.so "$DESSERT_VKINTEL_SHA" && GPU_VK=swiftshader || GPU_SW=0
-  fi
+  dessert_gpu_replace "libgbm (minigbm for amdgpu)" libgbm.amdgpu.so libgbm.so "$DESSERT_LIBGBM_SHA"
+  for _vk in $(dessert_gpu_vulkan); do
+    case $_vk in radv) _who="RADV, AMD GPU" ;; hasvk) _who="hasvk, Intel Gen 7/8 GPU" ;; *) _who="SwiftShader, CPU" ;; esac
+    if dessert_gpu_replace "Vulkan driver ($_who)" vulkan.$_vk.so hw/vulkan.intel.so "$DESSERT_VKINTEL_SHA"; then GPU_VK=$_vk; break; fi
+  done
+  dessert_gpu_replace "gralloc (minigbm for amdgpu)" libminigbm_gralloc.amdgpu.so libminigbm_gralloc.so "$DESSERT_GRALLOC_SHA" &&
+    [ $GPU_VK != none ] || GPU_SW=0
 }
 # vulkan or gl: what apps (HWUI) and SurfaceFlinger (RenderEngine) draw with when GPU_SW=1. Skia on Vulkan needs 2 queues in the
 # graphics family: SwiftShader and older RADV builds have 1, and every app then aborts ("queueCount < kRequestedQueueCount"), so
@@ -1103,17 +1074,17 @@ dessert_arl_gralloc() {
   GPU_ARL=0
   [ "${GPU_SW:-0}" = 1 ] && return 0
   dessert_gpu_cards | grep -q ' xe$' || return 0
-  dessert_gpu_intel_pci | grep -qx 0x7d51 && GPU_ARL=1
+  dessert_gpu_intel_ids | grep -qx 0x7d51 && GPU_ARL=1
   [ $GPU_ARL = 1 ] || return 0
-  V=${NEWROOT:-/new}/vendor; GPU_BIND_TAG="Arrow Lake graphics"
-  dessert_gpu_bind "gralloc (libminigbm_gralloc with 8086:7d51)" libminigbm_gralloc.arl.so $V/lib64/libminigbm_gralloc.so $DESSERT_GRALLOC_SHA || GPU_ARL=0
-  dessert_gpu_bind "libgbm (with 8086:7d51)" libgbm.arl.so $V/lib64/libgbm.so $DESSERT_LIBGBM_SHA
+  GPU_BIND_TAG="Arrow Lake graphics"
+  dessert_gpu_replace "gralloc (libminigbm_gralloc with 8086:7d51)" libminigbm_gralloc.arl.so libminigbm_gralloc.so "$DESSERT_GRALLOC_SHA" || GPU_ARL=0
+  dessert_gpu_replace "libgbm (with 8086:7d51)" libgbm.arl.so libgbm.so "$DESSERT_LIBGBM_SHA"
   GPU_BIND_TAG=
 }
-# --- end software rendering ---
+# --- end of graphics ---
 
-dessert_gpu_decide ${GPU_WAIT:-25}
-if [ $GPU_SW = 1 ]; then dessert_gpu_enable; fi
+dessert_gpu_choose ${GPU_WAIT:-25}
+[ $GPU_SW = 0 ] || dessert_gpu_ours
 dessert_arl_gralloc
 GPU_UI_IS=gl
 if [ $GPU_SW = 1 ]; then
@@ -2066,7 +2037,7 @@ $(dessert_init_write_rc $1 /data/system/devices/idc/Vendor_$2_Product_$3.idc)
   dessert_pctool_config
   dessert_cpu_limits_config
   dessert_sysupdate_rc
-  dessert_thermal_hal_select
+  dessert_temperature_service
   dessert_gps_select
   dessert_ath11k_wifi_tuning
   dessert_apps_rc
@@ -2670,7 +2641,7 @@ service dessert_soft_gk /postinstall/dessert/soft_gk
     user system
     group system
 
-$DESSERT_THERMAL_HAL_RC
+$DESSERT_THERMAL_RC
 
 $DESSERT_GPS_RC
 
@@ -2819,7 +2790,7 @@ dessert_night_light_props() {
   [ "$NL_OVERLAYS" = 1 ] || echo "ro.vendor.hwc.use_overlay_planes=false"
 }
 # --- end night light ---
-# What changes when Google's own graphics driver is not in use (dessert_gpu_enable). GPU_VK: which one is; GPU_UI_IS: what windows are drawn with.
+# What changes when Google's own graphics driver is not in use (dessert_gpu_ours). GPU_VK: which one is; GPU_UI_IS: what windows are drawn with.
 dessert_other_gpu_props() {
   # optimize.sh switches animations off when the processor has to draw them; RADV and hasvk draw on the graphics card (issue 53).
   case ${GPU_VK:-} in radv|hasvk) ;; *) echo ro.dessert.software_rendering=1 ;; esac
@@ -3415,7 +3386,7 @@ if [ "${KEEP_LAPIS_POWER_LIMITS:-0}" != 1 ] && [ -f "$LR" ] && dessert_filter_la
 fi
 dessert_latitude_thermal_config /new "$G/thermal/latitude7320_thermal_info_config.json" \
   "$(cat /sys/class/dmi/id/product_name 2>/dev/null)" || dessert_generic_thermal_config /new
-dessert_thermal_hal_hide_google /new
+dessert_temperature_google_off /new
 dessert_gps_mounts /new
 # Gatekeeper checks the PIN. Trusty's never answers, so setting one hangs. Ours (dessert_soft_gk) answers under the same name; without it there is
 # no screen lock, and Android has to know.

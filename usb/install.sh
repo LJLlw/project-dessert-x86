@@ -447,13 +447,14 @@ NSYS=$(findfs LABEL=DESSERTSYS 2>/dev/null)
 NEFI=$(internal_efi $NSYS)
 NDATA=$(findfs LABEL=DESSERT_DATA 2>/dev/null)
 if [ -n "$NSYS" ] && [ -n "$NDATA" ] && [ -z "$ACTION" ]; then
-  say "Project Dessert x86 is already installed on this computer."
-  say "  1) Update it. Apps, accounts and settings stay; its logs are copied to this stick"
-  say "  2) Install it again: ERASES the disk"
-  say "  3) Only copy its logs to this stick; the disk stays as it is"
-  say "  anything else: cancel"
-  ask "choice> "
-  case $REPLY in 1) ACTION=update ;; 2) ACTION=install ;; 3) ACTION=logs ;; *) halt_here "Cancelled. Nothing was written." ;; esac
+  say "This computer has Project Dessert x86 already. What do you want to do?"
+  say "  1) Update it: apps, accounts and settings stay, and its logs come to this stick"
+  say "  2) Erase the disk and install it again"
+  say "  3) Get its logs onto this stick and change nothing"
+  say "  Any other answer: nothing"
+  ask "1, 2 or 3? "
+  case $REPLY in 1) ACTION=update ;; 2) ACTION=install ;; 3) ACTION=logs ;; esac
+  [ -n "$ACTION" ] || halt_here "Cancelled. Nothing was written."
 fi
 finished() { # WORD_FOR_THE_LOG TEXT
   umount /mnt/nefi /mnt/nsys 2>/dev/null
@@ -466,9 +467,9 @@ mkdir -p /mnt/nsys /mnt/nefi
 # Logs only, a matter of seconds. LOG_BOOTS in dessert.cfg: how many starts (3).
 if [ "$ACTION" = logs ]; then
   [ -n "$NSYS" ] || die "Project Dessert x86 is not installed here (no DESSERTSYS)"
-  mount -t vfat -o ro $NSYS /mnt/nsys || die "DESSERTSYS ($NSYS) cannot be read"
-  [ -d /mnt/nsys/dessert/logs ] || die "the installed system has no logs"
-  say "Copying the logs of its last ${LOG_BOOTS:-3} starts to the stick (dessert/logs/boot-$N/nvme-logs) ..."
+  mount -t vfat -o ro $NSYS /mnt/nsys || die "the installed system ($NSYS) cannot be opened"
+  [ -d /mnt/nsys/dessert/logs ] || die "it has written no logs yet"
+  say "Fetching the logs of the last ${LOG_BOOTS:-3} starts. They will be in dessert/logs/boot-$N/nvme-logs on the stick."
   save_logs /mnt/nsys/dessert ${LOG_BOOTS:-3}
   finished "logs saved" "Logs saved."
 fi
@@ -481,7 +482,7 @@ if [ "$ACTION" = update ]; then
   # interrupted there). An EFI partition that has neither that folder nor our label is somebody else's.
   SHARED_EFI=0; [ ! -d /mnt/nefi/EFI/dessert86 ] || SHARED_EFI=1
   [ $SHARED_EFI = 1 ] || [ "$(label_of $NEFI)" = DESSERT_EFI ] || die "$NEFI is not a Project Dessert x86 EFI partition (no EFI/dessert86); nothing was changed"
-  say "Copying the installed system's logs to the stick (dessert/logs/boot-$N/nvme-logs) ..."
+  say "First its logs, to dessert/logs/boot-$N/nvme-logs on the stick ..."
   save_logs /mnt/nsys/dessert
   # Which system sets: the stick's and the installed one (seq, Google build, commit). Refuse an older Google build over a newer one:
   # Android's /data was upgraded by the newer build and may not start on the older (a Reinstall wipes it).
@@ -504,10 +505,10 @@ if [ "$ACTION" = update ]; then
     fi
   fi
   grow_dessertsys $NSYS
-  say "Updating the installed system (apps and data are not touched) ..."
+  say "Now the update. Your apps and data are somewhere else and stay as they are."
   TODO=      # what has to be compared afterwards
   for f in $FILES $DIRS; do
-    case " $STAMPED " in *" $f "*) if stamp_same $f; then say "  $f unchanged, skipped"; continue; fi ;; esac
+    case " $STAMPED " in *" $f "*) if stamp_same $f; then say "  $f is the same, skipped"; continue; fi ;; esac
     TODO="$TODO $f"
     if [ -d "$G/$f" ]; then
       say "  $f/"
@@ -538,42 +539,35 @@ if [ "$ACTION" = update ]; then
 fi
 
 # --- which disk ---
-# The driver for eMMC is a module; those for NVMe and SATA are inside the kernel.
-if ! ls /sys/block | grep -q ^mmcblk; then
-  [ -f "$G/modules/lib/modules/$(uname -r)/modules.dep" ] && ! mountpoint -q /lib/modules && mount --bind "$G/modules/lib/modules" /lib/modules
-  modprobe -q sdhci-pci && log "install: sdhci-pci loaded"
+# NVMe and SATA work from the start. For eMMC a module has to be loaded, from the stick.
+MODULES=$G/modules/lib/modules
+if [ -z "$(ls -d /sys/block/mmcblk* 2>/dev/null)" ]; then
+  if [ -f "$MODULES/$(uname -r)/modules.dep" ] && ! mountpoint -q /lib/modules; then mount --bind "$MODULES" /lib/modules; fi
+  modprobe -q sdhci-pci && log "install: looking for eMMC (sdhci-pci loaded)"
 fi
-# A disk is SATA when libata owns it: its sysfs path runs through an ataN port. A USB stick, a USB-SATA bridge, a card reader or a
-# virtual disk is also an sdX, but its path goes through usb / virtio / ..., so it is never a target.
-is_sata() { case "$(readlink -f /sys/block/$1 2>/dev/null)" in */ata[0-9]*/host*) return 0;; esac; return 1; }
-# NVMe (nvme0c0n1 is only a second way to nvme0n1), and of the mmcblkN those that are soldered in (type MMC): cards in a reader have type SD.
-is_emmc() { [ "$(cat /sys/block/$1/device/type 2>/dev/null)" = MMC ]; }
-fast_disks() {
-  for n in $(ls /sys/block); do
-    case $n in $STICKDISK|*boot[0-9]|*rpmb|nvme*c*) ;; nvme*n*) echo $n ;; mmcblk*) is_emmc $n && echo $n ;; esac
-  done
-}
-sata_disks() {
-  for n in $(ls /sys/block); do
-    case $n in $STICKDISK) ;; sd*) is_sata $n && echo $n ;; esac
-  done
-}
-# NVMe and eMMC first, then SATA: Enter in the menu takes the first one. INSTALL_DISK=sda in dessert.cfg picks one without the menu.
-# The stick is only a candidate when it is itself an internal disk (Dessert started from a partition of the laptop's own disk). A USB stick
-# used to be listed too: with no internal disk visible (RAID/RST mode), or not visible YET (the wait below ended at once, the stick was
-# always there), it became the target without a question and the dual boot landed on the stick (Discord, 2026-12-24).
-stick_is_internal() {
-  case "$(readlink -f /sys/block/$STICKDISK 2>/dev/null)" in */usb[0-9]*) return 1;; esac
-  case $STICKDISK in
-    nvme*) return 0;;
-    mmcblk*) is_emmc $STICKDISK ;;
-    *) is_sata $STICKDISK;;
+# disk_kind NAME: NVMe, eMMC or SATA; nothing for a disk that is no target. What is plugged into USB never is, whatever it calls itself, and
+# an sdX only when the kernel's SATA driver has it (there is an ataN in its path). A card in a reader is an mmcblkN as well, but of type SD.
+# nvme0c0n1 is a second way to nvme0n1, and mmcblk0boot0 and mmcblk0rpmb are small special parts of the chip.
+disk_kind() {
+  _where=$(readlink -f /sys/block/$1)
+  case $_where in */usb[0-9]*) return ;; esac
+  case $1 in
+    nvme*c*|mmcblk*boot*|mmcblk*rpmb) ;;
+    nvme*) echo NVMe ;;
+    mmcblk*) [ "$(cat /sys/block/$1/device/type 2>/dev/null)" != MMC ] || echo eMMC ;;
+    sd*) case $_where in */ata[0-9]*/host*) echo SATA ;; esac ;;
   esac
 }
+# All of them, the best first: ls has eMMC and NVMe before SATA (mmcblk, nvme, sd). The disk that this installer was started from comes last. It
+# is only there when it is a disk inside the computer: a USB stick used to be in this list, and when the real disk could not be seen (RAID mode)
+# or not yet, the installation went onto the stick without a question (Discord, 2026-12-24).
 internal_disks() {
-  _all="$(fast_disks) $(sata_disks)"
-  stick_is_internal && _all="$_all $STICKDISK"
-  echo $_all
+  _started_from=
+  for n in $(ls /sys/block); do
+    [ -n "$(disk_kind $n)" ] || continue
+    if [ $n = "$STICKDISK" ]; then _started_from=$n; else printf '%s ' $n; fi
+  done
+  echo $_started_from
 }
 # no_internal_disk: say why there is nothing to install to, instead of taking the stick. A PCI storage controller of class RAID (0104) is
 # Intel RST/VMD or another RAID mode set in the BIOS.
@@ -594,55 +588,62 @@ no_internal_disk() {
 # They may take some seconds to show up.
 _tries=0
 while [ -z "$(internal_disks)" ] && [ $_tries -lt 10 ]; do sleep 1; mdev -s; _tries=$((_tries + 1)); done
-DISKS=$(internal_disks)
+DISKS=$(echo $(internal_disks))
 [ -n "$DISKS" ] || no_internal_disk
-T=${DISKS%% *}
-if [ -n "$INSTALL_DISK" ]; then      # dessert.cfg chooses
-  case " $DISKS " in *" $INSTALL_DISK "*) T=$INSTALL_DISK ;; *) die "INSTALL_DISK=$INSTALL_DISK is not one of this computer's disks ($DISKS)" ;; esac
-elif [ "$T" != "$DISKS" ]; then
-  say ""; say "Available disks for installation:"
-  _count=0
-  for _d in $DISKS; do
-    _count=$((_count + 1))
-    say "  $_count) /dev/$_d ($(( $(cat /sys/block/$_d/size) / 1953125 )) GB - $(echo $(cat /sys/block/$_d/device/model /sys/block/$_d/device/name 2>/dev/null | head -n 1)))"
+in_gb() { echo $(( $(cat /sys/block/$1/size) / 1953125 )); }      # from sectors of 512 bytes
+# choose_disk DISK...: sets T. INSTALL_DISK in dessert.cfg is an answer; a single disk needs none.
+choose_disk() {
+  T=$1
+  if [ -n "$INSTALL_DISK" ]; then
+    for T; do [ "$T" != "$INSTALL_DISK" ] || return 0; done
+    die "dessert.cfg says INSTALL_DISK=$INSTALL_DISK, but the disks here are: $*"
+  fi
+  [ $# -gt 1 ] || return 0
+  say ""; say "This computer has $# disks:"
+  _nr=0
+  for T; do
+    _nr=$((_nr + 1))
+    say "  $_nr) /dev/$T  $(in_gb $T) GB  $(echo $(cat /sys/block/$T/device/model /sys/block/$T/device/name 2>/dev/null | head -n 1))"
   done
-  while :; do
-    ask "Choose target disk [1-$_count, default: 1]: "
-    _pick=$(echo $DISKS | cut -d' ' -f"$(echo "${REPLY:-1}" | grep -x '[1-9][0-9]*' || echo 99)")
-    [ -z "$_pick" ] || break
-    say "Please type a number from 1 to $_count."
+  T=
+  while [ -z "$T" ]; do
+    ask "Install on which one? (1 to $#, Enter: 1) "
+    case ${REPLY:-1} in
+      [1-9]|[1-9][0-9]) [ ${REPLY:-1} -le $# ] && eval "T=\${${REPLY:-1}}" ;;
+    esac
+    [ -n "$T" ] || say "That is not a number from 1 to $#."
   done
-  T=$_pick
-fi
+}
+choose_disk $DISKS
 TD=/dev/$T
 P=$TD; case $T in *[0-9]) P=${TD}p ;; esac      # its partitions: nvme0n1p1, mmcblk0p1, sda1
 
 # --- its name and serial number ---
 about() { echo $(cat /sys/block/$T/device/$1 2>/dev/null | tr -d '\000'); }      # without the spaces around it
-MODEL=$(about model); SERIAL=$(about serial)
-case $T in
-  nvme*) KIND=NVMe ;;
-  mmcblk*)
-    KIND=eMMC; MODEL="$(about name) (eMMC, manufacturer id $(about manfid))"
+KIND=$(disk_kind $T); MODEL=$(about model); SERIAL=$(about serial)
+case $KIND in
+  eMMC)
+    MODEL="$(about name) (eMMC, manufacturer id $(about manfid))"
     [ -n "$(echo "$SERIAL" | sed 's/^0x//' | tr -d 0)" ] || SERIAL=$(about cid | tr -d ' ') ;;      # some makers leave it at zero
-  *)
-    KIND=SATA; MODEL="$(about vendor) $MODEL"
+  SATA)
+    MODEL="$(about vendor) $MODEL"
     # Page 80h of the drive's own data: four bytes, then the number. Or the last word of what the kernel makes of it ("t10.ATA model number").
     SERIAL=$(echo $(tail -c +5 /sys/block/$T/device/vpd_pg80 2>/dev/null | tr -cd '[:print:]'))
     [ -n "$SERIAL" ] || { SERIAL=$(about wwid); SERIAL=${SERIAL##* }; }
     [ -n "$SERIAL" ] || SERIAL=DISK-$T ;;
 esac
-SIZE=$(( $(cat /sys/block/$T/size) * 512 )); GB=$((SIZE / 1000000000))
-[ -n "$SERIAL" ] || die "the serial number of $T cannot be read"
-[ $GB -ge 24 ] || die "$T has only $GB GB; at least 24 GB are needed"
+[ -n "$SERIAL" ] || die "$TD does not tell its serial number"
+SIZE=$(($(cat /sys/block/$T/size) * 512)); GB=$(in_gb $T)      # SIZE in bytes
+[ $GB -ge 24 ] || die "$TD is too small: it has $GB GB, and 24 GB are needed"
 
-say "=============================================================="
-say " Target Disk: $TD ($KIND)"
+say ""
+say "This is the disk:"
+say "   Disk:   $TD ($KIND)"
+say "   Size:   $GB GB"
 say "   Model:  $MODEL"
 say "   Serial: $SERIAL"
-if [ $SPEECH = 1 ]; then say "   Serial, one character at a time: $(echo "$SERIAL" | sed 's/./&, /g')"; fi
-say "   Size:   $GB GB"
-say "=============================================================="
+[ $SPEECH = 0 ] || say "   The serial number again, slowly: $(echo "$SERIAL" | sed 's/./&, /g')"
+say ""
 
 # --- how: next to what is there, or the whole disk ---
 size_text() { if [ $1 -ge 1024 ]; then echo "$(($1 / 1024)) GB"; else echo "$1 MB"; fi; }      # MB
@@ -656,18 +657,16 @@ if [ -n "$(parts_of $T)" ]; then
     say "  /dev/$p: $(size_text $_mb)${_type:+ [$_type]}${_name:+ \"$_name\"}"
   done
   [ $free_mb -le 0 ] || say "  [Unallocated Free Space]: about $(size_text $free_mb)"
-  say "--------------------------------------------------------------"
   say ""
-  say "Choose Installation Mode:"
-  say "  1) Dual-Boot (recommended): keep what is there, install into the unallocated space"
-  say "  2) Full clean install: ERASE THE WHOLE DISK (Windows, Linux, all partitions)"
-  say "  3) Do not install: start Project Dessert x86 from the stick to try it"
-  say "  anything else: cancel"
-  say ""
+  say "How do you want to install?"
+  say "  1) Next to what is there (dual-boot, recommended). It needs unallocated space; nothing is erased"
+  say "  2) On the whole disk. ERASES EVERYTHING on it: Windows, Linux, all files"
+  say "  3) Not at all: start Project Dessert x86 from the stick and try it"
+  say "  Any other answer: cancel"
   # DESSERT_INSTALL_MODE=dualboot|clean in dessert.cfg is an answer to this question only (tests); the serial number is asked for all the same.
   case $DESSERT_INSTALL_MODE in
     dualboot|clean) REPLY=$DESSERT_INSTALL_MODE; say "(mode taken from dessert.cfg: $REPLY)" ;;
-    *) ask "choice [1/2/3]> " ;;
+    *) ask "1, 2 or 3? " ;;
   esac
   case $REPLY in
     1|dualboot) INSTALL_MODE=dualboot ;;
@@ -692,7 +691,7 @@ LINUX_TYPE=0FC63DAF-8483-4772-8E79-3D69D8477DE4
 if [ $INSTALL_MODE = clean ]; then
   [ "$T" != "$STICKDISK" ] || halt_here "$TD is what this installer was started from and cannot be erased. Choose Dual-Boot to install into its unallocated space."
   say ""
-  say "EVERYTHING ON THIS DISK WILL BE ERASED (Windows, files, all partitions)."
+  say "This ERASES $TD completely: Windows, all files, every partition."
   say "To continue, type the serial number exactly as shown (${#SERIAL} characters, capital letters matter):"
   say "  $SERIAL"
   say "An empty line cancels."
@@ -748,7 +747,7 @@ else
 
   say "Two partitions will be added in the unallocated space (about $((free_mb / 1024)) GB): DESSERTSYS (12 GiB) and DESSERT_DATA (the rest)."
   say "Nothing that exists is erased or formatted. The kernel goes to $TARGET_EFI, into a folder of its own: EFI/dessert86."
-  say "To continue, type the serial number ($SERIAL) or 'yes'. An empty line cancels."
+  say "If that is right, type yes or the serial number ($SERIAL). Only Enter: cancel."
   confirm_disk "confirm> " yes
   ask_encryption
 
@@ -771,7 +770,7 @@ fi
 
 # --- copy ---
 mount -t vfat $TARGET_EFI /mnt/nefi || die "the EFI partition ($TARGET_EFI) cannot be opened"
-mount -t vfat -o noatime $TARGET_SYS /mnt/nsys || die "DESSERTSYS ($TARGET_SYS) cannot be opened"
+mount -t vfat -o noatime $TARGET_SYS /mnt/nsys || die "the new partition $TARGET_SYS (DESSERTSYS) cannot be opened"
 NEW=/mnt/nsys/dessert; mkdir -p $NEW/logs
 if [ $INSTALL_MODE = dualboot ]; then
   dd if=/dev/zero of=$NEW/metadata.img bs=1M count=64 2>/dev/null
@@ -854,10 +853,10 @@ umount /mnt/nefi /mnt/nsys; sync
 say ""
 say "=============================================================="
 if [ $INSTALL_MODE = dualboot ]; then
-  say " Project Dessert x86 is successfully installed on $TD alongside the existing system."
+  say " Done. Project Dessert x86 is on $TD, next to what was there before."
   say " To start it, choose '$TITLE' in GRUB or in the computer's boot menu (often F12)."
 else
-  say " Project Dessert x86 is successfully installed on $TD!"
+  say " Done. Project Dessert x86 is on $TD."
   say " If something else starts, choose '$TITLE' in the computer's boot menu (often F12, F9 or Esc)."
 fi
 say "=============================================================="

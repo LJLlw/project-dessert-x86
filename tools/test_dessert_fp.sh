@@ -24,6 +24,8 @@ $HOSTCC -std=c11 -O2 -Wall -Wextra -Werror -I"$ROOT/fingerprint" \
 (cd "$W" && ./focaltech_test) | grep -q '^FOCALTECH_UNIT_TEST_PASS$' \
   && ok "FocalTech packet, descriptor, template-table and local-name tests" \
   || bad "FocalTech unit tests"
+sh "$ROOT/fingerprint/gm168sec/build.sh" | grep -q '^GM168SEC_TEST_PASS$' \
+  && ok "Goodix 533c: protocol, encryption and matcher without a reader" || bad "Goodix 533c tests"
 
 sh -n "$ROOT/usb/hook.sh" "$ROOT/usb/install.sh" "$ROOT/fingerprint/build.sh" \
   "$ROOT/fingerprint/build_image.sh" \
@@ -49,6 +51,7 @@ run_service() (
   export G USBDEVS N
   if [ "$1" = default ]; then unset FINGERPRINT; else FINGERPRINT=$1; export FINGERPRINT; fi
   log() { :; }
+  dessert_bt_chip() { echo usb; }
   findfs() { [ -n "${FAKE_DESSERTSYS:-}" ] && echo "$FAKE_DESSERTSYS"; }
   . "$W/detect.sh"
   . "$W/service.sh"
