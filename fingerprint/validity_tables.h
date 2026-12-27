@@ -3,6 +3,7 @@
  * Static blobs and hardware tables for Validity/Synaptics 9x USB sensors
  * (138a:0090, 138a:0092, 138a:0097, 138a:009d, 06cb:009a), generated from python-validity
  * (0092: its device/0092 branch, 72d37cfc).
+ * python-validity is Copyright (c) 2020 uunicorn, MIT licence (LICENSES/MIT.txt). The port to C, by paelsam, is GPL-3.0 or later.
  */
 #ifndef DESSERT_VALIDITY_TABLES_H
 #define DESSERT_VALIDITY_TABLES_H

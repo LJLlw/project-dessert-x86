@@ -7,6 +7,8 @@
  *    (validity.h, ported from python-validity)
  *  - in builds of their own: Synaptics 06cb:00c4 (synaptics.h), ChromeOS readers (crosfp.h), Broadcom ControlVault 3
  *    0a5c:5843 (controlvault.h, not yet tried on a real reader)
+ * Licence: this file is Apache-2.0. The programs built from it also contain validity.h (GPL-3.0 or later) and, depending on the reader,
+ * LGPL-2.1-or-later code, so usb/dessert_fp, dessert_fp_syna, dessert_fp_cros and dessert_fp_cv3 as a whole are GPL-3.0 or later.
  * Experimental research source only; neither its ABI nor authentication behavior has been validated.
  *
  * Google's crosfp HAL only drives Google's own fingerprint MCU, so a laptop with a Goodix or Validity

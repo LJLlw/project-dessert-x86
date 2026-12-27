@@ -4,6 +4,7 @@
  * (ThinkPad T470 138a:0097, HP 138a:0092, plus 138a:0090, 138a:009d, 06cb:009a).
  * Protocol, TLS handshake, calibration, timeslot patching, and on-chip DB
  * commands are ported from python-validity (uunicorn/python-validity).
+ * python-validity is Copyright (c) 2020 uunicorn, MIT licence (LICENSES/MIT.txt). The port to C, by paelsam, is GPL-3.0 or later.
  *
  * Requires standard libc/bionic and BoringSSL/OpenSSL declarations before
  * inclusion, plus dessert_fp_policy.h (for fp_name_format / fp_name_parse).
