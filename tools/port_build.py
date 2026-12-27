@@ -140,6 +140,7 @@ class Port:
         self.build, self.scratch, self.report = build, scratch, Report()
         self.entries = []                               # lines of the MANIFEST
         self.results = {}                               # file in usb/: our new version of it
+        self.scans = {}                                 # with --isa: tree of the build: its new list for lapis/scan/
 
     # --- 1. libraries
 
