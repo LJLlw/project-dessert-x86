@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Bluetooth fixes for Android's stack. Run in dessert-kbuild:
     python3 kernel/isa_emu_patch/bt_fixes.py [KERNEL_SRC]        (default /build/src)
-Only bluetooth.ko and btusb.ko change (and a quirk number in hci.h). Idempotent; an anchor that is not found exactly once aborts without touching that file.
+Only bluetooth.ko and btusb.ko change (and a quirk number in hci.h, two fields in hci_core.h). Idempotent; an anchor that is not found exactly once aborts without touching that file.
 
 1. bluetooth: some controllers without LE ISO support list "LE Read Buffer Size v2" (supported commands octet 41 bit 5) and then refuse it
    with Unknown HCI Command: Intel Wireless-AC 9560 (8087:0aaa) and Qualcomm WCN6855 (0489:e0d0). Linux only sends v2 to a controller with
@@ -31,7 +31,12 @@ Only bluetooth.ko and btusb.ko change (and a quirk number in hci.h). Idempotent;
    firmware and is a new device; the stack crashes because of that, and the reset then hits the kernel's own setup in the middle of the
    firmware download ("command 0xfc09 tx timeout"). The chip does not answer again (HP Elite x2 1012 G2, 8087:0a2b, report 60821991:
    three quick sleeps, HAL reset 0.7 s after the setup began). A reset written during the first setup now waits for its end, and is
-   dropped when the setup worked: the chip is as fresh as after a reset. When the setup failed, the reset is done as before."""
+   dropped when the setup worked: the chip is as fresh as after a reset. When the setup failed, the reset is done as before.
+7. bluetooth: Qualcomm's QCA6174 (Surface Go, 0cf3:e302) answers LE Set Random Address twice. Android's stack waits for one answer at a time
+   and aborts on any other, at every start: Bluetooth turns itself off and on in a loop. Remember the commands the user channel sent, and
+   turn an answer to none of them into the empty answer (opcode 0) that a controller may send at any time: the stack takes the number of
+   free command slots from it and nothing else. Found by CapivaOS (issue 556), which drops the event in its own Bluetooth stack; ours is
+   Google's, closed."""
 import sys
 
 root = (sys.argv[1] if len(sys.argv) > 1 else '/build/src').rstrip('/')
@@ -217,4 +222,87 @@ static bool hci_reset_not_needed(struct hci_dev *hdev)
 static ssize_t reset_store(struct device *dev,'''),
     ('\tif (hdev->reset)\n\t\thdev->reset(hdev);\n\n\treturn count;', '\tif (hdev->reset && !hci_reset_not_needed(hdev))\n\t\thdev->reset(hdev);\n\n\treturn count;'),
     ('#include <linux/module.h>\n', '#include <linux/delay.h>\n#include <linux/module.h>\n'),
+]))
+
+edit('include/net/bluetooth/hci_core.h', ('the commands the user channel waits for', [
+    ('	struct hci_drv		*hci_drv;\n', '''	struct hci_drv		*hci_drv;
+
+	/* dessert: the commands the user channel waits for an answer to; more than fit: count is one higher, nothing is filtered */
+	__u16			user_sent[8];
+	__u8			user_sent_count;
+'''),
+]))
+
+edit('net/bluetooth/hci_core.c', ('an answer nobody waits for becomes an empty one', [
+    ('static void hci_tx_work(struct work_struct *work)\n{',
+     '''#define HCI_OP_HOST_NUM_COMP_PKTS 0x0c35	/* has no answer */
+
+/* The user channel sends a command. Runs on hdev->workqueue like hci_user_channel_unasked(), one work at a time: needs no lock. */
+static void hci_user_channel_sent(struct hci_dev *hdev, struct sk_buff *skb)
+{
+	u16 opcode;
+
+	if (hci_skb_pkt_type(skb) != HCI_COMMAND_PKT || skb->len < HCI_COMMAND_HDR_SIZE)
+		return;
+	opcode = get_unaligned_le16(skb->data);
+	if (opcode == HCI_OP_HOST_NUM_COMP_PKTS)
+		return;
+	/* nothing sent before a reset matters after it */
+	if (opcode == HCI_OP_RESET)
+		hdev->user_sent_count = 0;
+	if (hdev->user_sent_count < ARRAY_SIZE(hdev->user_sent))
+		hdev->user_sent[hdev->user_sent_count++] = opcode;
+	else
+		hdev->user_sent_count = ARRAY_SIZE(hdev->user_sent) + 1;
+}
+
+/* dessert: an answer nobody waits for becomes an empty one. Android's stack aborts on a second answer to the same command (QCA6174). */
+static void hci_user_channel_unasked(struct hci_dev *hdev, struct sk_buff *skb)
+{
+	unsigned int at, i;
+	u16 opcode;
+
+	if (hci_skb_pkt_type(skb) != HCI_EVENT_PKT || skb->len < HCI_EVENT_HDR_SIZE)
+		return;
+	if (skb->data[0] == HCI_EV_CMD_COMPLETE)
+		at = HCI_EVENT_HDR_SIZE + 1;	/* after the number of free slots */
+	else if (skb->data[0] == HCI_EV_CMD_STATUS)
+		at = HCI_EVENT_HDR_SIZE + 2;	/* after status and free slots */
+	else
+		return;
+	if (skb->len < at + 2 || hdev->user_sent_count > ARRAY_SIZE(hdev->user_sent))
+		return;
+	opcode = get_unaligned_le16(skb->data + at);
+	if (opcode == HCI_OP_NOP)
+		return;
+	for (i = 0; i < hdev->user_sent_count; i++) {
+		if (hdev->user_sent[i] == opcode) {
+			hdev->user_sent[i] = hdev->user_sent[--hdev->user_sent_count];
+			return;
+		}
+	}
+	bt_dev_warn(hdev, "opcode 0x%4.4x answered, but nobody waits for it: the user channel gets an empty answer", opcode);
+	put_unaligned_le16(HCI_OP_NOP, skb->data + at);
+	if (skb->data[0] == HCI_EV_CMD_COMPLETE) {
+		skb->data[1] = at + 2 - HCI_EVENT_HDR_SIZE;
+		skb_trim(skb, at + 2);
+	}
+}
+
+static void hci_tx_work(struct work_struct *work)
+{'''),
+    ('''	while ((skb = skb_dequeue(&hdev->raw_q)))
+		hci_send_frame(hdev, skb);
+''', '''	while ((skb = skb_dequeue(&hdev->raw_q))) {
+		if (hci_dev_test_flag(hdev, HCI_USER_CHANNEL))
+			hci_user_channel_sent(hdev, skb);
+		hci_send_frame(hdev, skb);
+	}
+'''),
+    ('''			hci_user_channel_ll_privacy(hdev, skb);
+		}
+''', '''			hci_user_channel_ll_privacy(hdev, skb);
+			hci_user_channel_unasked(hdev, skb);
+		}
+'''),
 ]))
