@@ -59,7 +59,7 @@ def main():
             g.sh('input keyevent KEYCODE_SLEEP'); time.sleep(5)
             c = state(); q.check('the PC asleep: the screen is off', c and 'Awake' not in c, c)
             n = g.sh('cat /sys/power/suspend_stats/success')
-            g.sh('(sleep 2; echo dessert-test > /sys/power/wake_unlock) > /dev/null 2>&1 &')      # now Android puts the PC to sleep itself
+            g.sh('{ (sleep 2; echo dessert-test > /sys/power/wake_unlock) > /dev/null 2>&1 & }')      # now Android puts the PC to sleep itself
             time.sleep(25)
             press(); time.sleep(6)
             c = state(); q.check('the PC asleep: after a press the screen comes on', 'Awake' in c, c or 'no answer: the PC still sleeps')
