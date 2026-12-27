@@ -14,7 +14,7 @@ SECTOR = 512
 MIB = 1 << 20
 STARTED = 1 << 56
 PARTITIONS = [('misc', 4 * MIB, 0), ('vbmeta_a', MIB, 2 << 48 | STARTED), ('vbmeta_b', MIB, 1 << 48 | STARTED)]
-DATA = uuid.UUID('ebd0a0a2-b9e5-4433-87c0-68b99b26c7c7')
+DATA = uuid.UUID('ebd0a0a2-b9e5-4433-87c0-68b6b72699c7')
 ENTRIES, ENTRY = 128, 128
 TABLE = ENTRIES * ENTRY // SECTOR                               # sectors of the partition table
 

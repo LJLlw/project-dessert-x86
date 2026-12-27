@@ -44,7 +44,7 @@ What works for users is in the README's [table](../README.md#-what-works). This 
 | Graphics, AMD | Mesa's RADV, [below](#amd-graphics-experimental-radv-or-software-rendering) |
 | Graphics, Intel 4th and 5th gen | Mesa's hasvk, [below](#4th-and-5th-gen-intel-haswell-broadwell-experimental) |
 | Colours | The kernel ignores the colour curves Google's composer sends: they are made for another driver and turn black into grey |
-| Night Light | Tinted while drawing, as the kernel ignores the display's own way. `NIGHTLIGHT_FIX`, after [dessert86-nightlight-fix](https://github.com/VigneshVijayK/gbos86-nightlight-fix) |
+| Night Light | Tinted while drawing, as the kernel ignores the display's own way. `NIGHTLIGHT_FIX`, after [gbos86-nightlight-fix](https://github.com/VigneshVijayK/gbos86-nightlight-fix) |
 | Sound | Intel HDA and SOF/SoundWire, AMD ACP. `hook.sh` writes Google's sound configuration for the card that is there |
 | Wi-Fi, Bluetooth | Linux drivers and firmware: Intel, Realtek, MediaTek, Qualcomm, Broadcom, Marvell |
 | Cameras | USB webcams as they are. Latitude 7320: Intel's camera program with the tuning from its Windows drivers (`tools/ipu6hal/`, not shared). Others with an IPU6: `camera.txt` in the logs names the sensors |

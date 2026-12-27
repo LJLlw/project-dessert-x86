@@ -4,8 +4,8 @@
  * (138a:0090, 138a:0092, 138a:0097, 138a:009d, 06cb:009a), generated from python-validity
  * (0092: its device/0092 branch, 72d37cfc).
  */
-#ifndef GBOS_VALIDITY_TABLES_H
-#define GBOS_VALIDITY_TABLES_H
+#ifndef DESSERT_VALIDITY_TABLES_H
+#define DESSERT_VALIDITY_TABLES_H
 
 #include <stddef.h>
 #include <stdint.h>
@@ -3563,4 +3563,4 @@ static const struct validity_sensor_type_info validity_sensor_types[5] = {
 	{ 0x0581, 0x78, 2, 112, 112, 0x38, 3, 3, validity_calib_blob_199, sizeof(validity_calib_blob_199), validity_capture_prog_581, sizeof(validity_capture_prog_581), VALIDITY_ROM_ANY, 27, VALIDITY_CALIB_PREV_SUM },
 };
 
-#endif /* GBOS_VALIDITY_TABLES_H */
+#endif /* DESSERT_VALIDITY_TABLES_H */
