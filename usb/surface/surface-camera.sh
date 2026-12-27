@@ -16,6 +16,14 @@ case $model in
   *) exit 0;;
 esac
 [ -e ${ROOT:-}/dev/media0 ] || exit 0             # no camera interface, or its driver found no sensor
+# Other Surfaces (Laptop Go, issue 255) have an ordinary USB webcam, which is a media device too. There this program would only add a second
+# front camera that stays black.
+case $model in
+  *'7th Edition'*) ;;
+  *) case $(readlink -f ${ROOT:-}/sys/class/video4linux/video0/device 2>/dev/null) in
+       */usb[0-9]*) echo "surface-camera: $model has a USB webcam of its own, not started"; exit 0;;
+     esac;;
+esac
 
 DESSERT=${ROOT:-}/postinstall/dessert
 CAMERA=${ROOT:-}/dev/video42

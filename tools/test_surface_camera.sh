@@ -35,6 +35,14 @@ for model in "Surface Pro 8" "Latitude 7320 Detachable"; do
   new "$model"; go; is "$model: left to its own program" "$?$(cat "$T/calls" "$T/out")" 0
 done
 
+video0() { mkdir -p "$R/sys/devices/$1" "$R/sys/class/video4linux/video0"; ln -s "$R/sys/devices/$1" "$R/sys/class/video4linux/video0/device"; }
+new "Surface Laptop Go"; video0 pci0000:00/0000:00:14.0/usb3/3-6/3-6:1.0; go
+is "a Surface with an ordinary USB webcam (issue 255): not started" "$? $(calls) $(grep -c 'USB webcam of its own' "$T/out")" "0  1"
+new "Surface Laptop, 7th Edition"; video0 pci0000:00/0000:00:14.0/usb3/3-6/3-6:1.0; go
+is "Surface Laptop 7 with a USB webcam plugged in: started" "$? $(tail -1 "$T/out")" "0 surface-camera: started"
+new "Surface Pro 9"; video0 pci0000:00/0000:00:05.0; go
+is "another Surface whose camera is not on USB: started as before" "$? $(tail -1 "$T/out")" "0 surface-camera: started"
+
 new "Surface Laptop, 7th Edition"; go
 is "it ends well" "$? $(tail -1 "$T/out")" "0 surface-camera: started"
 is "the loopback device" "$(grep insmod "$T/calls")" "insmod $D/kmod/v4l2loopback.ko video_nr=42 card_label=Surface Webcam exclusive_caps=1"
