@@ -11,7 +11,8 @@ dsp.ini as Google's audio service (dras, ChromeOS CRAS format) reads it from /ve
 The 7320 has one RT1316 amplifier ("rt1316-l1-mono"); everywhere both channels get the same filters.
 Not measured: a conservative starting point for 13-inch tablet speakers (no boost below the high-pass, at most +4.5 dB). The laptop's
 profiles are for small speakers that sound thin (first: Surface Laptop 3): more from 150 to 400 Hz, less around 3 kHz, and nothing under
-90 Hz, which such speakers only rattle at. The compressor's lowest band takes back what the boost would overdrive when it is loud.
+90 Hz, which such speakers only rattle at. The compressor's lowest band takes back what the boost would overdrive when it is loud. The compressor makes
+everything louder by itself, so the last value of each band is low: tools/qemu_sound_test.py measures that nearly full scale stays clean.
 Run: python3 tools/gen_speaker_dsp.py   (rewrites the files; tools/test_audio_config.sh checks them)
 """
 import os
@@ -27,11 +28,11 @@ TABLET = {
 }
 LAPTOP = {
     "balanced": ([(2, 90, 0.0, 0.0), (4, 220, 0.0, 3.5), (6, 320, 0.8, 2.0), (6, 3000, 0.9, -2.5), (5, 9000, 0.707, 1.0)],
-                 [(0, -24, 20, 3.0, 0.005, 0.2, 2.0), (250, -20, 20, 2.0, 0.005, 0.2, 1.5), (2500, -22, 15, 2.5, 0.002, 0.15, 0.0)]),
+                 [(0, -24, 20, 3.0, 0.005, 0.2, -1.5), (250, -20, 20, 2.0, 0.005, 0.2, -2), (2500, -22, 15, 2.5, 0.002, 0.15, -3.5)]),
     "bass":     ([(2, 80, 0.0, 0.0), (4, 220, 0.0, 5.5), (6, 320, 0.8, 2.0), (6, 3000, 0.9, -3.0), (5, 9000, 0.707, 0.5)],
-                 [(0, -26, 20, 4.0, 0.005, 0.25, 3.0), (250, -20, 20, 2.0, 0.005, 0.2, 1.0), (2500, -22, 15, 2.5, 0.002, 0.15, -0.5)]),
+                 [(0, -26, 20, 4.0, 0.005, 0.25, -0.5), (250, -20, 20, 2.0, 0.005, 0.2, -2.5), (2500, -22, 15, 2.5, 0.002, 0.15, -4)]),
     "vocal":    ([(2, 150, 0.0, 0.0), (6, 300, 0.8, 1.5), (6, 700, 1.4, -1.5), (6, 2200, 1.0, 2.5), (5, 8000, 0.707, 0.5)],
-                 [(0, -24, 20, 2.0, 0.005, 0.2, 0.5), (300, -22, 20, 2.5, 0.005, 0.2, 2.5), (3000, -22, 15, 3.0, 0.002, 0.15, 0.5)]),
+                 [(0, -24, 20, 2.0, 0.005, 0.2, -3), (300, -22, 20, 2.5, 0.005, 0.2, -1), (3000, -22, 15, 3.0, 0.002, 0.15, -3)]),
 }
 
 def fmt(v):
