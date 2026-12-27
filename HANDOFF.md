@@ -26,4 +26,5 @@ what an entry says.
 - Kernel #128: the home screen crashed once in a virtual computer. The cause is not known and it did not come back in 9 more starts. If a report shows it, look at `kernel/memfd-ashmem-shim.c` first.
 - Google Play services can crash at the first start (`Timed out ... status=PENDING`) and starts again by itself. Older kernels have it too, also on a real laptop.
 - On 2026-12-27 our code was compared line by line with gbOS86, 99 of its forks, its pull requests and Project Churro. What was still copied without a licence was written anew: processor power and temperature, the
-  search for modules with long names, switching off a 2-in-1's touchpad. What is left from others is under an open licence and says so. Single lines that can only be written one way still match.
+  search for modules with long names, switching off a 2-in-1's touchpad; and in a second round the choice of the graphics driver, the temperature service's start, the PIN service's answers, the
+  installer's menu and choice of the disk, the XPS 13 fingerprint reader's connection to its matcher, the Mesa edits and three tests. What is left from others is under an open licence and says so. Single lines that can only be written one way still match.
