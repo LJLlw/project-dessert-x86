@@ -26,4 +26,6 @@ echo "$long" | grep -q AHCI || bad "stage0's text for a missing volume not found
 printf '%s\n' "$long" | sed "s#_here=.*#_here='$_w'#" > "$T/long"
 rm -f "$T/tty"; $SH -c 'chvt() { :; }; log() { :; }; shell() { :; }; STICK= SYS=; . "$0/f"; . "$0/long"' "$T"
 [ "$(wc -l < "$T/tty")" -le 24 ] && grep -q 'nvme0n1p7' "$T/tty" || bad "the text for a missing volume does not fit"; ok "the text for a missing volume fits"
+_f=$(sed -n "s,.*_here=.*| \(grep -vE [^|]*\) |.*,\1,p" "$ST")
+[ "$(printf "%s\n" loop0 ram0 ram15 zram0 dm-0 nvme0n1 sda1 mmcblk0 | eval "$_f" | tr "\n" " ")" = "nvme0n1 sda1 mmcblk0 " ] || bad "the list of disks: $_f"; ok "only real disks are listed"
 echo "FAIL_SCREEN_TEST_PASS ($n cases)"

@@ -122,7 +122,7 @@ while [ $waited -lt 240 ]; do
   fi
 done
 [ -n "$STICK$SYS" ] || {
-  _here=$(ls /sys/class/block | grep -v '^loop' | tr '\n' ' ')
+  _here=$(ls /sys/class/block | grep -vE '^(loop|ram|zram|dm-)' | tr '\n' ' ')
   fail "no Dessert USB stick or installed Dessert was found in 60 seconds (volume DESSERT or DESSERTSYS). Disks and partitions here: ${_here:-none}" \
     "with a USB stick, use another USB port, directly on the computer and without a hub. If this computer's own disk (nvme or sd) is missing in the list, its BIOS may have it in RAID mode instead of AHCI; changing that can stop an installed Windows from starting."
 }
