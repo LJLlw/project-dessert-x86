@@ -277,7 +277,9 @@ sb_firmware_on() {
   [ -d /sys/firmware/efi ] || return 1
   grep -q efivarfs /proc/mounts 2>/dev/null || { mkdir -p /sys/firmware/efi/efivars; modprobe -q efivarfs 2>/dev/null; mount -t efivarfs efivarfs /sys/firmware/efi/efivars 2>/dev/null; }
   _sbv=/sys/firmware/efi/efivars/SecureBoot-8be4df61-93ca-11d2-aa0d-00e098032b8c
-  if [ -f $_sbv ]; then [ "$(od -An -tu1 -j4 -N1 $_sbv 2>/dev/null | tr -d ' ')" = 1 ]; return; fi
+  # The value is the last of 5 bytes. Read all of it and cut afterwards: files in efivarfs cannot be positioned, and busybox's "od -j4" then
+  # shows the first byte (6) without an error, which looked like "Secure Boot off".
+  if [ -f $_sbv ]; then [ "$(cat $_sbv 2>/dev/null | tail -c 1 | od -An -tu1 | tr -d ' ')" = 1 ]; return; fi
   dmesg 2>/dev/null | grep -q "Secure boot enabled"
 }
 SB_CHAIN=0
