@@ -2,6 +2,9 @@
  * Goodix 53x5 driver for libfprint - profile-9/type-12 matcher policy
  * Copyright (C) 2026 goodix-fp-linux-dev contributors
  *
+ * Project Dessert x86: the original has no licence note in this file. Its project (goodix53x5-libfprint) is
+ * LGPL-2.1-or-later as a whole, as its README says.
+ *
  * This is the narrow profile-9/subtype-12 policy. Its helper boundaries retain
  * the policy's evaluation stages so each decision rule has one clear owner.
  */

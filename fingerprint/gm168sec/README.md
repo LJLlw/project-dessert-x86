@@ -31,9 +31,10 @@ Fingers are stored as Milan makes them in `/data/vendor/crosfp/dessert_fp/tpl-*.
 ## Where it comes from
 
 The protocol and Milan are from [goodix53x5-libfprint](https://github.com/seaweeduk/goodix53x5-libfprint), pull request 334 (commit 52584a5),
-LGPL-2.1 or later, like everything here that has no other notice. kanaan360 brought it to Android. In `milan/`, these places differ from the
+LGPL-2.1 or later, like everything here that has no other notice (`dessert_fp_533c.c`, `_policy.h` and `fp_log.h` are Apache-2.0). kanaan360 brought it to Android. In `milan/`, these places differ from the
 original and say so:
 
+- `match/policy.c`, `match/candidate.c`: a note about the licence, which was missing there;
 - `print.c`, `print.h`: without the functions that pack a finger for libfprint;
 - `template/codec.c`: the CRC-32 from zlib in place of libdeflate, which is the same sum;
 - `enrollment/template.c`, `match/info.c`, `match/lifecycle.c`, `match/study.c`: without libfprint headers that they did not use.

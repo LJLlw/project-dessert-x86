@@ -246,10 +246,11 @@ Also used, with thanks:
 - [CapivaOS](https://github.com/mateusseiboth/android_device_pc_x86_64) (Apache-2.0): the base of the former Dessert Linux app, which is no longer part of the project; some kernel patches (`kernel/capiva`)
 - [thewraith420/gbos-waydroid](https://github.com/thewraith420/gbos-waydroid) (MIT): the Phone Hub fix
 - [VigneshVijayK/gbos86-nightlight-fix](https://github.com/VigneshVijayK/gbos86-nightlight-fix) (MIT): the Night Light fix
-- [SGNight/libnb](https://github.com/SGNight/libnb): the loader that keeps ARM-only apps from freezing
-- Fingerprint readers: [libfprint](https://gitlab.freedesktop.org/libfprint/libfprint) and [goodix53x5-libfprint](https://github.com/seaweeduk/goodix53x5-libfprint) (LGPL-2.1 or later), [python-validity](https://github.com/uunicorn/python-validity) (GPL-3.0 or later); brought to Android by paelsam (Validity), Rabkaps (FocalTech), faintdsi (Synaptics), Kanaan360 (Goodix 533c) and jprorikon (Chromebooks, Apache-2.0)
-- Kernel patches (GPL-2.0, like the kernel): [linux-surface](https://github.com/linux-surface/linux-surface), and [vitovt](https://github.com/vitovt/dell-5290-camera-kernel) and Thierry Chatard for the Latitude 5290's cameras
+- [SGNight/libnb](https://github.com/SGNight/libnb) (Apache-2.0): the loader that keeps ARM-only apps from freezing
+- Fingerprint readers: [libfprint](https://gitlab.freedesktop.org/libfprint/libfprint) and [goodix53x5-libfprint](https://github.com/seaweeduk/goodix53x5-libfprint) (LGPL-2.1 or later), [python-validity](https://github.com/uunicorn/python-validity) (MIT); brought to Android by paelsam (Validity, GPL-3.0 or later), Rabkaps (FocalTech), faintdsi (Synaptics), Kanaan360 (Goodix 533c) and jprorikon (Chromebooks, Apache-2.0)
+- Kernel patches (GPL-2.0, like the kernel): [linux-surface](https://github.com/linux-surface/linux-surface), Dusteh (Surface Pro 8), and [vitovt](https://github.com/vitovt/dell-5290-camera-kernel) and Thierry Chatard for the Latitude 5290's cameras
 - [alsa-ucm-conf](https://github.com/alsa-project/alsa-ucm-conf) (BSD-3-Clause): how sound chips are connected
+- [eSpeak NG](https://github.com/espeak-ng/espeak-ng) and [espeakup](https://github.com/linux-speakup/espeakup) (GPL-3.0): the voice of the screen reader at the start
 - [KernelSU](https://github.com/tiann/KernelSU): root for apps
 - [rEFInd](https://www.rodsbooks.com/refind/) by Roderick W. Smith: the startup menu
 - Intel: the [IPU6 camera HAL](https://github.com/intel/ipu6-camera-hal) (Apache-2.0), [camera libraries and firmware](https://github.com/intel/ipu6-camera-bins) and the [PSYS driver](https://github.com/intel/ipu6-drivers)
