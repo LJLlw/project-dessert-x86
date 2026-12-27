@@ -3210,7 +3210,7 @@ dessert_uvc_frames() {
 dessert_webcam_pick() {
   _wp_sys=${SYSFS:-/sys}; _wp_fixed=; _wp_maybe=; _wp_skip=
   case "$(cat "$_wp_sys/class/dmi/id/product_name" 2>/dev/null)" in
-    "Latitude 7320 Detachable"|*Surface*) echo "- this model's front camera comes from a camera bridge"; return;;
+    "Latitude 7320 Detachable"|"Surface Pro 8"|*"Surface Laptop"*"7th Edition"*) echo "- this model's front camera comes from a camera bridge"; return;;
   esac
   for _wp_d in "$_wp_sys"/bus/pci/devices/*; do
     [ "$(cat "$_wp_d/vendor" 2>/dev/null):$(cat "$_wp_d/device" 2>/dev/null)" = 0x8086:0x9d32 ] && { echo "- this laptop's cameras come from the IPU3 camera bridge"; return; }

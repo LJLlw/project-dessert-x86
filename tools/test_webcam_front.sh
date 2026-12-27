@@ -124,7 +124,13 @@ kept "no webcam" "no built-in USB webcam"
 fresh 32 "Latitude 7320 Detachable"; cam 1-6 30c9:0042 fixed Cam $C
 kept "Latitude 7320 Detachable: its bridge has the front camera" "camera bridge"
 fresh 32 "Surface Pro 8"; cam 1-6 30c9:0042 fixed Cam $C
-kept "Surface: the same" "camera bridge"
+kept "Surface Pro 8: the same" "camera bridge"
+fresh 10 "Microsoft Surface Laptop, 7th Edition with Intel for Business"; cam 1-6 30c9:0042 fixed Cam $C
+kept "Surface Laptop 7: the same" "camera bridge"
+fresh 9 "Surface Laptop Go"; cam 3-6 05c8:03e2 fixed "HD Camera" mjpg:1280x720,640x480
+added "Surface Laptop Go: an ordinary USB webcam (issue 255)" 05c8:03e2 1280x720
+fresh 9 "Surface Laptop Go"; cam 3-6 05c8:03e2 unknown "HD Camera" mjpg:1280x720
+added "the same when the firmware does not say that it is built in" 05c8:03e2 1280x720
 fresh 32 "X"; cam 1-6 30c9:0042 fixed Cam $C; echo 0x9d32 > "$SYSFS/bus/pci/devices/0000:00:14.0/device"
 kept "IPU3 laptop: the same" "IPU3 camera bridge"
 fresh 10 X; cam 1-6 30c9:0042 fixed Cam $C; WEBCAM_FRONT=0
