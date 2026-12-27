@@ -1,5 +1,5 @@
 #!/bin/sh
-# Who draws: the part of usb/hook.sh between "# --- software rendering for GPUs" and "# --- end software rendering ---", with a pretended /sys and
+# Who draws: the part of usb/hook.sh between "# --- graphics (" and "# --- end of graphics ---", with a pretended /sys and
 # /new, and the lines of vendor/build.prop that go with it.
 # Run: sh tools/test_gpu_select.sh
 set -u
@@ -13,7 +13,7 @@ is() { # WHAT WANTED GOT
   [ ! -s "$T/log" ] || sed 's/^/     /' "$T/log"
 }
 part() { sed -n "/$1/,/$2/p" "$HOOK" > "$T/$3"; [ -s "$T/$3" ] || { echo "FAIL not found in hook.sh: $1"; exit 1; }; }
-part '^# --- software rendering for GPUs' '^# --- end software rendering ---' gpu.sh
+part '^# --- graphics (' '^# --- end of graphics ---' gpu.sh
 part '^CPUPERF=0$' '^if .*CPUPERF=1; fi$' cpu.sh
 part '^DROP=' '^} > \/tmp\/vendor.build.prop' prop.sh
 sed -i "s,/new/vendor/build.prop,$T/google.prop,g; s,/tmp/vendor.build.prop,$T/our.prop,g" "$T/prop.sh"
@@ -39,7 +39,7 @@ touch "$NEWROOT/vendor/lib64/libgbm.so" "$NEWROOT/vendor/lib64/libminigbm_grallo
 . "$T/gpu.sh"
 
 chip() { case $1 in      # vendor class device, as in /sys/bus/pci/devices
-  intel) echo 0x8086 0x030000 0x9a49 ;; haswell) echo 0x8086 0x030000 0x0416 ;; broadwell) echo 0x8086 0x030000 0x1616 ;;
+  sandybridge) echo 0x8086 0x030000 0x0126 ;; intel) echo 0x8086 0x030000 0x9a49 ;; haswell) echo 0x8086 0x030000 0x0416 ;; broadwell) echo 0x8086 0x030000 0x1616 ;;
   arrowlake) echo 0x8086 0x030000 0x7d51 ;; lunarlake) echo 0x8086 0x030000 0x64a0 ;;
   amd) echo 0x1002 0x030000 0x1638 ;; nvidia) echo 0x10de 0x030200 0x1f91 ;;
 esac; }
@@ -61,7 +61,7 @@ on_stick() { rm -f "$G"/patched/*; for f in $*; do echo x > "$G/patched/$f"; don
 echo "--- is Google's graphics driver of use? 1 = no"
 while IFS='|' read -r wanted chips drivers setting; do
   computer "$chips" "$drivers"; GPU_SOFTWARE=${setting:-auto} GPU_SW=x
-  dessert_gpu_decide 3
+  dessert_gpu_choose 3
   is "${chips:-no chip}, driver ${drivers:-none}${setting:+, GPU_SOFTWARE=$setting}" $wanted "$GPU_SW"
 done <<'LIST'
 0|intel|i915
@@ -79,11 +79,15 @@ done <<'LIST'
 0||vkms
 1|intel|i915|1
 0|amd|amdgpu|0
+0|arrowlake|xe
+1|sandybridge|i915
+1|haswell|
+1|nvidia amd|nouveau amdgpu
 LIST
 
 echo "--- which of Google's files are replaced (gralloc gbm vulkan), and is it still software rendering after that?"
 swap() { # WHAT WANTED
-  rm -f "$T/log" "$T/mounts"; touch "$T/mounts"; GPU_SW=1; dessert_gpu_enable
+  rm -f "$T/log" "$T/mounts"; touch "$T/mounts"; GPU_SW=1; dessert_gpu_ours
   is "$1" "$2" "$(for f in libminigbm_gralloc.so lib64/libgbm.so vulkan.intel.so; do grep -q "$f" "$T/mounts" && printf '1 ' || printf '0 '; done; echo $GPU_SW)"
 }
 computer nvidia nouveau
@@ -101,7 +105,7 @@ echo "--- the driver that takes its place: in fact, and as GPU_VK says"
 while IFS='|' read -r wanted chips drivers files setting build; do
   computer "$chips" "$drivers"; touch "$T/mounts"; on_stick $ALL $(for f in $files; do echo vulkan.$f.so; done)
   GPU_VULKAN=${setting:-auto} NEW_BUILD=${build:-} GPU_SW=1 GPU_VK=
-  dessert_gpu_enable
+  dessert_gpu_ours
   got=$(sed -n 's,.*/patched/vulkan\.\([a-z]*\)\.so .*,\1,p' "$T/mounts")
   is "$chips, driver $drivers, there is${files:+ $files and} swiftshader${setting:+, GPU_VULKAN=$setting}${build:+, new Google build}" "$wanted $wanted" "${got:-none} $GPU_VK"
 done <<'LIST'
@@ -120,6 +124,8 @@ swiftshader|intel|i915|radv hasvk
 hasvk|intel|i915|radv hasvk|hasvk
 swiftshader|haswell|i915|radv hasvk|swiftshader
 none|haswell|i915|radv hasvk||vulkan.intel.so
+radv|amd|amdgpu|radv|no-such-driver
+swiftshader|amd|amdgpu||radv
 LIST
 GPU_VULKAN=auto NEW_BUILD=
 

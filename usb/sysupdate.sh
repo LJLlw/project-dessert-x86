@@ -2149,7 +2149,7 @@ su_port_check() {
       *) su_pc STOP "port_anchors.txt: unknown kind $_k";;
     esac
   done < "$_anc"
-  # 4. software rendering pins (hook.sh dessert_gpu_bind): only a problem on a laptop that renders in software
+  # 4. software rendering pins (hook.sh dessert_gpu_replace): only a problem on a laptop that renders in software
   for _v in DESSERT_GRALLOC_SHA:lib64/libminigbm_gralloc.so DESSERT_LIBGBM_SHA:lib64/libgbm.so DESSERT_VKINTEL_SHA:lib64/hw/vulkan.intel.so; do
     _n=${_v%%:*}; _f=$_r/vendor/${_v#*:}
     _l=$(sed -n "s/^$_n=\"\{0,1\}\([0-9a-f ]*\)\"\{0,1\}\$/\1/p" "$_hook" | head -n 1)
