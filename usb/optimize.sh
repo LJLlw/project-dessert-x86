@@ -328,41 +328,39 @@ if [ "$1" = mode ]; then
     dessert_power_mode "$2"
     exit 0
 fi
-# --- non-working App Cast entries (tested by tools/test_appcast_hide.sh) ---
-# App Cast ("Cast your phone's apps") cannot pass CDM hardware attestation on non-Google hardware (HANDOFF.md 2026-12-03),
-# so hide its taskbar/launcher entries by default (HIDE_APPCAST=0 keeps them) while leaving com.google.ambient.streaming
-# enabled for Phone Hub notifications and phone status. DISABLE_PHONEHUB=1 disables com.google.ambient.streaming altogether.
-# (The ASUS apps are hidden by hook.sh, ASUS_APPS.)
-DESSERT_APPCAST_COMPONENTS="
-com.google.ambient.streaming/.multidevicesync.appcast.receiver.launcher.RemoteAppsLauncherActivity
-com.google.ambient.streaming/.multidevicesync.appcast.receiver.launcher.AppCastTrampolineActivity
-com.google.ambient.streaming/.multidevicesync.appcast.receiver.RemoteAppListActivity
-"
+# ---- App Cast and Phone Hub (tools/test_appcast_hide.sh) ----
+# Both are in one app of Google's. App Cast shows a phone's apps on the laptop, but the phone asks for a certificate that only Google's laptops
+# have, so its three entries lead nowhere and are taken away, unless HIDE_APPCAST=0. Phone Hub works, and stays, unless DISABLE_PHONEHUB=1: then
+# the whole app goes. Android remembers what is switched off, also when dessert.cfg says otherwise later. So a marker is left for each of the
+# two, and only what has a marker is switched on again. User 0 is the system's, user 10 the person's.
+PHONE_APP=com.google.ambient.streaming
+dessert_phone_app() {   # enable|disable-user: the whole app
+    _pa_failed=0
+    for _pa_user in 0 10; do pm "$1" --user $_pa_user $PHONE_APP 2>/dev/null || _pa_failed=1; done
+    return $_pa_failed
+}
+dessert_appcast_entries() {   # enable|disable: the entries of App Cast
+    _pa_failed=0
+    for _pa_entry in launcher.RemoteAppsLauncherActivity launcher.AppCastTrampolineActivity RemoteAppListActivity; do
+        pm "$1" --user 10 $PHONE_APP/.multidevicesync.appcast.receiver.$_pa_entry 2>/dev/null || _pa_failed=1
+    done
+    return $_pa_failed
+}
 dessert_appcast() {
-    # pm's disabled state stays in /data, so each switch leaves a marker: turning it off again undoes only what was disabled here.
-    _om=${APPCAST_MARKS:-/data/local/tmp/dessert-appcast}
+    _pa_marks=${APPCAST_MARKS:-/data/local/tmp/dessert-appcast}
+    mkdir -p "$_pa_marks"
     if [ "$(getprop ro.dessert.disable_phonehub)" = 1 ]; then
-        mkdir -p "$_om" && : > "$_om/phonehub-disabled"
-        am force-stop com.google.ambient.streaming 2>/dev/null
-        pm disable-user --user 0 com.google.ambient.streaming 2>/dev/null
-        pm disable-user --user 10 com.google.ambient.streaming 2>/dev/null
+        : > "$_pa_marks/phonehub-disabled"
+        am force-stop $PHONE_APP 2>/dev/null
+        dessert_phone_app disable-user
         return 0
     fi
-    if [ -f "$_om/phonehub-disabled" ]; then
-        pm enable --user 0 com.google.ambient.streaming 2>/dev/null
-        pm enable --user 10 com.google.ambient.streaming 2>/dev/null && rm -f "$_om/phonehub-disabled"
-    fi
+    [ ! -f "$_pa_marks/phonehub-disabled" ] || ! dessert_phone_app enable || rm -f "$_pa_marks/phonehub-disabled"
     if [ "$(getprop ro.dessert.hide_appcast)" != 0 ]; then
-        mkdir -p "$_om" && : > "$_om/appcast-hidden"
-        for _ac in $DESSERT_APPCAST_COMPONENTS; do
-            pm disable --user 10 "$_ac" 2>/dev/null
-        done
-    elif [ -f "$_om/appcast-hidden" ]; then
-        _ok=1
-        for _ac in $DESSERT_APPCAST_COMPONENTS; do
-            pm enable --user 10 "$_ac" 2>/dev/null || _ok=0
-        done
-        [ "$_ok" = 1 ] && rm -f "$_om/appcast-hidden"
+        : > "$_pa_marks/appcast-hidden"
+        dessert_appcast_entries disable
+    elif [ -f "$_pa_marks/appcast-hidden" ] && dessert_appcast_entries enable; then
+        rm -f "$_pa_marks/appcast-hidden"
     fi
     return 0
 }

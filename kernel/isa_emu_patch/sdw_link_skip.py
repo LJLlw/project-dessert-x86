@@ -20,6 +20,7 @@ BUS_DISABLE quirk gives at this level: the link stays in the controller's link m
 device and ACPI peripherals still exist, but intel_link_startup() returns before powering it up, and every PM callback already
 skips hw_disabled links. That is the state link 2 reaches today 3 s after boot, minus the failed start and stop.
 usb/hwdetect.sh sets it (4 = link 2) on the Latitude 7320 Detachable only."""
+import pathlib
 import sys
 
 root = (sys.argv[1] if len(sys.argv) > 1 else '/build/src').rstrip('/')
@@ -27,15 +28,17 @@ AUX = 'drivers/soundwire/intel_auxdevice.c'
 
 
 def edit(path, old, new, label):
-    p = root + '/' + path
-    s = open(p).read()
-    if new in s:
-        print('already applied: ' + label)
-        return
-    if s.count(old) != 1:
-        sys.exit('ANCHOR NOT FOUND exactly once for: ' + label + ' in ' + path)
-    open(p, 'w').write(s.replace(old, new))
-    print('applied: ' + label)
+    """Put `new` in the place of `old`, once. Says so; stops if the kernel's code is not the one we know."""
+    file = pathlib.Path(root, path)
+    code = file.read_text()
+    state = 'already applied'
+    if new not in code:
+        before, *rest = code.split(old)
+        if len(rest) != 1:
+            sys.exit('ANCHOR NOT FOUND exactly once for: %s in %s (%d times)' % (label, path, len(rest)))
+        file.write_text(before + new + rest[0])
+        state = 'applied'
+    print('%s: %s' % (state, label))
 
 
 edit(AUX,
