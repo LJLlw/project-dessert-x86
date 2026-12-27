@@ -181,7 +181,7 @@ def qemu_has_device(name):
     r = run(['qemu-system-x86_64', '-machine', 'q35', '-device', 'help'])
     return f'name "{name}"' in r.stdout + r.stderr
 CMD_TAIL = 'rdinit=/init console=ttyS0 8250.nr_uarts=1 loglevel=7 panic=-1'
-DISK_MENU = r'Choose target disk \[1-\d+, default: 1\]: '
+DISK_MENU = r'Install on which one\? \(1 to \d+, Enter: 1\) '
 def drive(ident, path):
     return ['-drive', f'format=raw,if=none,id={ident},file={path}', '-device']
 def sata(path, ident='sd0', serial='SATA-TEST-123', port=0):
@@ -243,7 +243,7 @@ def qemu(stick, disks, confirm, done_re, timeout, label, images=(), target=''):
     return txt, why == 'matched'
 
 def shown(txt, what):
-    """The installer's "Model:" or "Serial:" line."""
+    """What the installer says after "Disk:", "Model:" or "Serial:"."""
     found = re.findall(rf'^ +{what}: +(.*?) *$', txt, re.M)
     return found[0] if found else None
 
@@ -264,7 +264,7 @@ def clean_install_and_update(stick, img, disks, dev, kind, serial_ok, cfg):
     print('== 1. wrong serial: must cancel and write nothing', flush=True)
     fresh_disk(img); make_stick(stick, cfg)
     txt, ok = qemu(stick, disks, 'wrong-serial', r'Cancelled\. Nothing was written', 600, 'cancel', [img])
-    check(f'Target Disk: {dev} ({kind})' in txt, f'installer picked {dev} and shows it as {kind}')
+    check(shown(txt, 'Disk') == f'{dev} ({kind})', f'installer picked {dev} and shows it as {kind}')
     serial = shown(txt, 'Serial')
     check(bool(serial) and serial_ok(serial), f"serial shown is the drive's: {serial}")
     check(bool(shown(txt, 'Model')), f'model shown: {shown(txt, "Model")}')
@@ -273,7 +273,7 @@ def clean_install_and_update(stick, img, disks, dev, kind, serial_ok, cfg):
     if not serial: return None
 
     print('== 2. correct serial: install', flush=True)
-    txt, ok = qemu(stick, disks, serial, rf'successfully installed on {dev}!', 1500, 'install', [img])
+    txt, ok = qemu(stick, disks, serial, rf'Done\. Project Dessert x86 is on {dev}\.', 1500, 'install', [img])
     check(ok, 'the right one: installed')
     parts = {p[0]: p[1:] for p in gpt(img) or []}
     check(list(parts) == ['DESSERT_EFI', 'DESSERTSYS', 'DESSERT_META', 'DESSERT_DATA'], f'GPT: {list(parts)}')
