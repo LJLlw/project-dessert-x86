@@ -4,6 +4,7 @@
 # the one for CSR clones clears exactly the five commands they never answer, and only for a controller btusb marked as such a clone;
 # the one for the Intel 9560 clears exactly the LL Privacy feature bit, and only for a controller btusb marked (8087:0aaa).
 # a reset from user space waits for the first setup and is dropped when that worked.
+# an answer to a command nobody waits for (QCA6174 answers twice) becomes an empty one; every other answer stays as it is.
 # Needs the dessert-kbuild image and a kernel source volume (DESSERT_KERNEL_VOLUME). Prints BT_FIXES_TEST_PASS.
 set -eu
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
@@ -12,14 +13,15 @@ docker run --rm -i -v "$VOL":/build:ro -v "$ROOT":/host:ro dessert-kbuild bash -
 set -e
 W=/tmp/k; mkdir -p $W/net/bluetooth $W/drivers/bluetooth $W/include/net/bluetooth; cd $W
 cp /build/src/net/bluetooth/hci_core.c /build/src/net/bluetooth/hci_sysfs.c net/bluetooth/; cp /build/src/drivers/bluetooth/btusb.c drivers/bluetooth/
-cp /build/src/include/net/bluetooth/hci.h include/net/bluetooth/
+cp /build/src/include/net/bluetooth/hci.h /build/src/include/net/bluetooth/hci_core.h include/net/bluetooth/
 python3 /host/kernel/isa_emu_patch/bt_fixes.py $W
-sha256sum net/bluetooth/hci_core.c net/bluetooth/hci_sysfs.c drivers/bluetooth/btusb.c include/net/bluetooth/hci.h > 1; python3 /host/kernel/isa_emu_patch/bt_fixes.py $W | grep -c 'already applied' | grep -qx 8; sha256sum -c --quiet 1
+sha256sum net/bluetooth/hci_core.c net/bluetooth/hci_sysfs.c drivers/bluetooth/btusb.c include/net/bluetooth/hci.h include/net/bluetooth/hci_core.h > 1; python3 /host/kernel/isa_emu_patch/bt_fixes.py $W | grep -c 'already applied' | grep -qx 10; sha256sum -c --quiet 1
 [ "$(grep -c 'hci_user_channel_no_iso' net/bluetooth/hci_core.c)" = 2 ]
 grep -q 'idVendor) != 0x33fa' drivers/bluetooth/btusb.c
 [ "$(grep -c 'hci_user_channel_csr_clone' net/bluetooth/hci_core.c)" = 2 ]
 grep -A3 'dessert: AX201 without USB persist' drivers/bluetooth/btusb.c | tr -d '\n' | grep -q '0x8087 &&.*0x0026)[[:space:]]*data->udev->persist_enabled = 0;'
 [ "$(grep -c 'hci_user_channel_ll_privacy' net/bluetooth/hci_core.c)" = 2 ]
+[ "$(grep -c 'hci_user_channel_sent(\|hci_user_channel_unasked(' net/bluetooth/hci_core.c)" = 5 ]	# two functions, two calls, one comment
 [ "$(grep -c 'hci_reset_not_needed(' net/bluetooth/hci_sysfs.c)" = 2 ]
 [ "$(grep -c '^	HCI_QUIRK_BROKEN_LL_PRIVACY,' include/net/bluetooth/hci.h)" = 1 ]
 grep -A3 'dessert: Intel 9560 without LL Privacy' drivers/bluetooth/btusb.c | tr -d '\n' | grep -q '0x8087 &&.*0x0aaa)[[:space:]]*hci_set_quirk(hdev, HCI_QUIRK_BROKEN_LL_PRIVACY);'
@@ -39,7 +41,13 @@ typedef uint16_t u16;
 struct hci_ev_cmd_complete { u8 ncmd; uint16_t opcode; } __attribute__((packed));
 #define HCI_OP_LE_READ_LOCAL_FEATURES 0x2003
 #define HCI_LE_LL_PRIVACY 0x40
-struct hci_dev { int iso, clone, jfp; };
+#define HCI_COMMAND_PKT 1
+#define HCI_COMMAND_HDR_SIZE 3
+#define HCI_EV_CMD_STATUS 0x0f
+#define HCI_OP_NOP 0
+#define HCI_OP_RESET 0x0c03
+#define ARRAY_SIZE(a) (sizeof(a) / sizeof((a)[0]))
+struct hci_dev { int iso, clone, jfp; u16 user_sent[8]; u8 user_sent_count; };
 #define HCI_QUIRK_BROKEN_READ_VOICE_SETTING 0
 #define HCI_QUIRK_BROKEN_LL_PRIVACY 1
 #define hci_test_quirk(d, q) ((q) ? (d)->jfp : (d)->clone)
@@ -47,12 +55,17 @@ struct sk_buff { u8 *data; unsigned len; int type; };
 #define hci_skb_pkt_type(s) ((s)->type)
 #define iso_capable(d) ((d)->iso)
 #define bt_dev_info(d, ...) ((void)(d))
+#define bt_dev_warn(d, ...) ((void)(d))
+#define skb_trim(s, n) ((s)->len = (n))
+static void put_unaligned_le16(u16 v, u8 *p) { p[0] = v; p[1] = v >> 8; }
 static unsigned get_unaligned_le16(const u8 *p) { return p[0] | p[1] << 8; }
 C
 awk '/^static u8 \*hci_user_channel_answer/{on=1} on; on&&/^}/{exit}' net/bluetooth/hci_core.c
 awk '/^static void hci_user_channel_no_iso/{on=1} on; on&&/^}/{exit}' net/bluetooth/hci_core.c
 awk '/^static void hci_user_channel_csr_clone/{on=1} on; on&&/^}/{exit}' net/bluetooth/hci_core.c
 awk '/^static void hci_user_channel_ll_privacy/{on=1} on; on&&/^}/{exit}' net/bluetooth/hci_core.c
+awk '/^#define HCI_OP_HOST_NUM_COMP_PKTS/{on=1} on; on&&/^}/{exit}' net/bluetooth/hci_core.c
+awk '/^static void hci_user_channel_unasked/{on=1} on; on&&/^}/{exit}' net/bluetooth/hci_core.c
 cat <<'C'
 static int fails;
 /* the first setup and a reset from user space (hci_sysfs.c). ends: polls until the setup ends; ok: it worked; gone: the device is removed */
@@ -115,6 +128,23 @@ static int priv(int jfp, int type, u8 ev, unsigned op, u8 status, u8 first, unsi
 	o[6] = first & 0xbf;
 	return memcmp(o, b, sizeof(b)) ? -1 : 1;
 }
+static struct hci_dev ud;
+static void sent(unsigned op) { u8 b[3] = { op, op >> 8, 0 }; struct sk_buff s = { b, 3, 1 }; hci_user_channel_sent(&ud, &s); }
+/* an answer to op, 0x0e complete or 0x0f status, with 5 free slots: 0 = untouched, 1 = the empty answer with the same free slots, -1 = anything else */
+static int answ(int type, u8 ev, unsigned op, unsigned len)
+{
+	u8 c[12] = { ev, 10, 5, op, op >> 8, 0, 9, 9, 9, 9, 9, 9 }, st[6] = { ev, 4, 0, 5, op, op >> 8 };
+	u8 *b = ev == 0x0f ? st : c, o[12];
+	size_t n = ev == 0x0f ? sizeof(st) : sizeof(c);
+	struct sk_buff s = { b, len ? len : n, type };
+	unsigned before = s.len;
+
+	memcpy(o, b, n);
+	hci_user_channel_unasked(&ud, &s);
+	if (!memcmp(o, b, n)) return s.len == before ? 0 : -1;
+	if (ev == 0x0f) return s.len == 6 && b[1] == 4 && b[2] == 0 && b[3] == 5 && !b[4] && !b[5] ? 1 : -1;
+	return s.len == 5 && b[1] == 3 && b[2] == 5 && !b[3] && !b[4] ? 1 : -1;
+}
 static void t(const char *n, int got, int want) { printf("%s - %s\n", got == want ? "ok" : "FAIL", n); fails += got != want; }
 int main(void)
 {
@@ -147,6 +177,26 @@ int main(void)
 	t("reset: done when an earlier setup had failed", rst(1, 0, 0, 0, 0), 0);
 	t("reset: done when the setup never ends", rst(1, 1, 0, 0, 0), 0);
 	t("reset: dropped when the device is being removed", rst(1, 1, 0, 0, 1), 1);
+	sent(0x0c03); t("answers: the one waited for stays", answ(4, 0x0e, 0x0c03, 0), 0);
+	sent(0x2005); t("answers: LE Set Random Address, the first", answ(4, 0x0e, 0x2005, 0), 0);
+	sent(0x0c52); t("answers: the second becomes empty, another command is on its way", answ(4, 0x0e, 0x2005, 0), 1);
+	t("answers: that other command still gets its own", answ(4, 0x0e, 0x0c52, 0), 0);
+	t("answers: nothing is waited for: empty", answ(4, 0x0e, 0x0c52, 0), 1);
+	sent(0x0405); t("answers: a status counts as the answer", answ(4, 0x0f, 0x0405, 0), 0);
+	t("answers: a second status becomes empty", answ(4, 0x0f, 0x0405, 0), 1);
+	sent(0x1009); sent(0x1009); t("answers: the same command sent twice, 1", answ(4, 0x0e, 0x1009, 0), 0);
+	t("answers: the same command sent twice, 2", answ(4, 0x0e, 0x1009, 0), 0);
+	sent(0x1001); sent(0x1003); t("answers: in another order, 1", answ(4, 0x0e, 0x1003, 0), 0);
+	t("answers: in another order, 2", answ(4, 0x0e, 0x1001, 0), 0);
+	t("answers: an empty one stays", answ(4, 0x0e, 0, 0), 0);
+	t("answers: another event stays", answ(4, 0x3e, 0x2005, 0), 0);
+	t("answers: ACL data stays", answ(2, 0x0e, 0x2005, 0), 0);
+	t("answers: too short to tell: untouched", answ(4, 0x0e, 0x2005, 4), 0);
+	sent(0x0c35); t("answers: a command without an answer is not waited for", ud.user_sent_count, 0);
+	for (int i = 0; i < 300; i++) sent(0x2005);
+	t("answers: too many to remember: nothing is touched", answ(4, 0x0e, 0x1234, 0), 0);
+	sent(0x0c03); t("answers: a reset starts anew", answ(4, 0x0e, 0x2005, 0), 1);
+	t("answers: and is waited for itself", answ(4, 0x0e, 0x0c03, 0), 0);
 	return fails != 0;
 }
 C

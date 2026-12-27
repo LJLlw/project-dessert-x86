@@ -1,2 +1,4 @@
 # OV02C10 webcam sensor with a 26 MHz external clock (some Samsung Galaxy Book3/Book4 boards), see the patch. Drop it once the driver accepts 26 MHz.
+# 0002: 12 MHz (Surface Laptop 7 with Intel processor).
 0001-media-ov02c10-accept-a-26-MHz-external-clock.patch
+0002-media-ov02c10-accept-a-12-MHz-external-clock.patch

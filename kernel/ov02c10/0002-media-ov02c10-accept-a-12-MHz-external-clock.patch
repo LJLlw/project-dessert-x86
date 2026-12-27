@@ -1,0 +1,70 @@
+Subject: [PATCH] media: ov02c10: accept a 12 MHz external clock
+
+Written for Dessert. The Surface Laptop 7 with Intel processor feeds the sensor 12 MHz, and the driver refuses to start. 12 MHz * 640 is
+19.2 MHz * 400, so only the multipliers of the two PLLs change; link frequency and timing stay. The idea is floopflop's (SL_Intel_Linux).
+
+---
+--- a/drivers/media/i2c/ov02c10.c
++++ b/drivers/media/i2c/ov02c10.c
+@@ -17,6 +17,7 @@
+ #define OV02C10_LINK_FREQ_400MHZ	400000000ULL
+ #define OV02C10_MCLK			19200000
+ #define OV02C10_MCLK_26MHZ		26000000
++#define OV02C10_MCLK_12MHZ		12000000
+ #define OV02C10_RGB_DEPTH		10
+ 
+ #define OV02C10_REG_CHIP_ID		CCI_REG16(0x300a)
+@@ -335,6 +336,17 @@
+ 	{0x3016, 0x32},
+ };
+ 
++/*
++ * The lists above multiply 19.2 MHz by 400 in both PLLs. 12 MHz times 640 is
++ * the same, so nothing behind the PLLs notices the other clock.
++ */
++static const struct reg_sequence ov02c10_plls_12mhz[] = {
++	{0x0304, 0x02},
++	{0x0305, 0x80},
++	{0x0315, 0x02},
++	{0x0316, 0x80},
++};
++
+ static const char * const ov02c10_test_pattern_menu[] = {
+ 	"Disabled",
+ 	"Color Bar",
+@@ -397,6 +409,7 @@
+ 
+ 	/* External clock, and link_freq_menu_items at that clock */
+ 	unsigned long mclk_freq;
++	bool mclk_12mhz;
+ 	s64 link_freqs[ARRAY_SIZE(link_freq_menu_items)];
+ };
+ 
+@@ -626,6 +639,15 @@
+ 		goto out;
+ 	}
+ 
++	if (ov02c10->mclk_12mhz) {
++		ret = regmap_multi_reg_write(ov02c10->regmap, ov02c10_plls_12mhz,
++					     ARRAY_SIZE(ov02c10_plls_12mhz));
++		if (ret) {
++			dev_err(ov02c10->dev, "failed to set the PLLs for 12 MHz\n");
++			goto out;
++		}
++	}
++
+ 	ret = __v4l2_ctrl_handler_setup(ov02c10->sd.ctrl_handler);
+ 	if (ret)
+ 		goto out;
+@@ -906,6 +928,11 @@
+ 				     "failed to get imaging clock\n");
+ 
+ 	freq = clk_get_rate(ov02c10->img_clk);
++	if (freq == OV02C10_MCLK_12MHZ) {
++		/* the PLLs make up for it: everything else is as at 19.2 MHz */
++		ov02c10->mclk_12mhz = true;
++		freq = OV02C10_MCLK;
++	}
+ 	if (freq != OV02C10_MCLK && freq != OV02C10_MCLK_26MHZ)
+ 		return dev_err_probe(ov02c10->dev, -EINVAL,
+ 				     "external clock %lu is not supported",
