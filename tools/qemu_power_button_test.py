@@ -56,16 +56,58 @@ def main():
         press(); time.sleep(6)
         c = state(); q.check('the PC awake: after a press the screen %s' % want, c and ('Awake' in c) != a.google, c)
         if not a.google:       # with Google's list nothing here would wake the PC for good, so that it could answer
+            # Android decides when the PC sleeps, and the first start's jobs (Play Store and others) can keep it awake for minutes: try again
+            # until it slept. Only a press that ended a real sleep counts.
+            for turn in range(1, 7):
+                g.sh('echo dessert-test > /sys/power/wake_lock; input keyevent KEYCODE_SLEEP'); time.sleep(5)
+                c = state(); off = c and 'Awake' not in c
+                n = g.sh('cat /sys/power/suspend_stats/success')
+                g.sh('{ (sleep 2; echo dessert-test > /sys/power/wake_unlock; sleep 25; dumpsys power | grep -a _WAKE_LOCK > /data/local/tmp/awake.txt) '
+                     '> /dev/null 2>&1 & }')      # now Android puts the PC to sleep itself
+                time.sleep(40)
+                press(); time.sleep(6)
+                c = state()
+                m = g.sh('cat /sys/power/suspend_stats/success; dmesg | grep -a "PM: suspend \\|screen left off" | tail -4')
+                print('  turn %d, sleeps: %s -> %s' % (turn, n, m), flush=True)
+                slept = m.split()[:1] != [n] and m[:1].isdigit() and 'entry (s2idle)' in m
+                if slept or not off or 'Awake' not in c:
+                    break
+                print('  kept awake by:\n' + '\n'.join(l[:140] for l in g.sh('cat /data/local/tmp/awake.txt').splitlines()[:6]), flush=True)
+                time.sleep(30)
+            q.check('the PC asleep: the screen is off', off, 'turn %d' % turn)
+            q.check('the PC asleep: after a press the screen comes on', 'Awake' in c, c or 'no answer: the PC still sleeps')
+            q.check('the PC really slept, in s2idle', slept, '%s -> %s' % (n, m))
+    subprocess.run(['docker', 'rm', '-f', q.NAME], capture_output=True)
+    q.run(['cp', '--sparse=always', img, disk]); shutil.copy(os.path.join(a.usb, 'out', 'BOOTX64.EFI'), os.path.join(q.W, 'BOOTX64.EFI'))
+    g = t.Guest(disk, 1, a.timeout)
+    q.check('Android starts', g.up)
+    if g.up:
+        time.sleep(30)
+        c = g.sh('/system/bin/getenforce'); q.check('SELinux is Enforcing', c == 'Enforcing', c)
+        c = g.sh('dumpsys input | grep -c ": Power Button$"; dmesg | grep -a "hook: input device" | tail -1')
+        q.check('Android %s the power button' % ('ignores' if a.google else 'uses'), (c[:1] == '0') == a.google, c)
+        state = lambda: g.sh('dumpsys power | grep -m1 -o "mWakefulness=[A-Za-z]*"', 30)
+        print('  before: %s' % state(), flush=True)
+        want = 'stays off' if a.google else 'comes on'
+        # light sleep only: QEMU's q35 loses its power button (its ACPI registers) in S3, with every kernel. The lock keeps the PC awake at first.
+        g.sh('echo s2idle > /sys/power/mem_sleep; echo dessert-test > /sys/power/wake_lock; /system/bin/svc power stayon false; input keyevent KEYCODE_SLEEP')
+        time.sleep(8)
+        c = state(); q.check('the PC awake: the screen is off', c and 'Awake' not in c, c)
+        press(); time.sleep(6)
+        c = state(); q.check('the PC awake: after a press the screen %s' % want, c and ('Awake' in c) != a.google, c)
+        if not a.google:       # with Google's list nothing here would wake the PC for good, so that it could answer
             g.sh('input keyevent KEYCODE_SLEEP'); time.sleep(5)
             c = state(); q.check('the PC asleep: the screen is off', c and 'Awake' not in c, c)
             n = g.sh('cat /sys/power/suspend_stats/success')
-            g.sh('{ (sleep 2; echo dessert-test > /sys/power/wake_unlock) > /dev/null 2>&1 & }')      # now Android puts the PC to sleep itself
+            g.sh('{ (sleep 2; echo dessert-test > /sys/power/wake_unlock; sleep 14; (cat /sys/power/wake_lock; dumpsys power | grep -a "_WAKE_LOCK\\|mWakeLockSummary\\|mHoldingWakeLock"; '
+                 'cd /sys/class/wakeup; for w in *; do [ "$(cat $w/active_time_ms)" = 0 ] || echo "active: $(cat $w/name)"; done) > /data/local/tmp/awake.txt) > /dev/null 2>&1 & }')      # now Android puts the PC to sleep itself
             time.sleep(25)
             press(); time.sleep(6)
             c = state(); q.check('the PC asleep: after a press the screen comes on', 'Awake' in c, c or 'no answer: the PC still sleeps')
             m = g.sh('cat /sys/power/suspend_stats/success; dmesg | grep -a "PM: suspend \\|screen left off" | tail -4')
             q.check('the PC really slept, in s2idle', m.split()[:1] != [n] and m[:1].isdigit() and 'entry (s2idle)' in m, '%s -> %s' % (n, m))
             print('  sleeps: %s -> %s' % (n, m), flush=True)
+            if m.split()[:1] == [n]: print('  what kept it awake:\n' + g.sh('cat /data/local/tmp/awake.txt'), flush=True)
     subprocess.run(['docker', 'rm', '-f', q.NAME], capture_output=True)
     print('QEMU_POWER_BUTTON_TEST_%s' % ('FAIL' if q.FAIL else 'PASS'))
     return 1 if q.FAIL else 0

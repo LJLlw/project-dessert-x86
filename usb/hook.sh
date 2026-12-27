@@ -3502,6 +3502,8 @@ else
 fi
 if [ "$VOLD_USB_OK" != 1 ] && [ "$FSTAB_OVERLAY_OK" != 1 ]; then
   log "FATAL: neither DESSERT USB masking nor fstab exclusion succeeded; stopping before Android"
+  # why_screen: in stage0 since kernel #132
+  command -v why_screen > /dev/null && why_screen "the USB stick's file system could not be protected, so Dessert stopped before Android could damage it" "turn the computer off and start again."
   while :; do shell "USB storage safety could not be established; power off or reboot"; done
 fi
 # --- audio card selection (tested by tools/test_audio_config.sh) ---
