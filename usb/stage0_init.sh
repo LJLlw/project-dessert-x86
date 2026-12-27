@@ -29,7 +29,22 @@ shell() { # REASON
   log "shell on the screen: $1 (exit continues the start)"
   setsid cttyhack sh < /dev/tty1 > /dev/tty1 2>&1
 }
-fail() { log "FATAL: $*"; shell "something went wrong"; }
+# The start cannot go on: say so on the screen, not only in the log (a reader's photo of 2026-12-27 showed a bare command line).
+why_screen() { # REASON [WHAT TO TRY]
+  chvt 1 2>/dev/null
+  {
+    printf '\033[?25h\033[0m\033[2J\033[H\n   Project Dessert x86 cannot start on this computer.\n\n'
+    printf 'Reason: %s\n' "$1" | fold -s -w 72 | sed 's/^/   /'
+    [ -z "$2" ] || { echo; printf 'What to try: %s\n' "$2" | fold -s -w 72 | sed 's/^/   /'; }
+    printf '\n   Need help? Take a photo of this screen and show it to us on Discord or\n   GitHub. To turn the computer off, hold the power button.\n'
+    printf '\n   For experts: "dmesg | grep stage0" shows the steps so far, "exit" goes on.\n\n'
+  } > /dev/tty1 2>/dev/null
+}
+fail() { # REASON [WHAT TO TRY]
+  log "FATAL: $1"
+  why_screen "$1" "$2"
+  shell "something went wrong"
+}
 # A device node, unless the kernel's list (mdev) has brought it already.
 node() { # MODE PATH TYPE MAJOR MINOR
   [ -e "$2" ] || mknod -m "$1" "$2" "$3" "$4" "$5" 2>/dev/null
@@ -106,7 +121,11 @@ while [ $waited -lt 240 ]; do
     sleep 1; waited=$((waited+4))   # before DESSERTSYS shows up: whole seconds, 60 s in all as before
   fi
 done
-[ -n "$STICK$SYS" ] || fail "no DESSERT or DESSERTSYS volume in 60 s; the disks and partitions here: $(ls /sys/class/block | grep -v '^loop' | tr '\n' ' ')"
+[ -n "$STICK$SYS" ] || {
+  _here=$(ls /sys/class/block | grep -v '^loop' | tr '\n' ' ')
+  fail "no Dessert USB stick or installed Dessert was found in 60 seconds (volume DESSERT or DESSERTSYS). Disks and partitions here: ${_here:-none}" \
+    "with a USB stick, use another USB port, directly on the computer and without a hub. If this computer's own disk (nvme or sd) is missing in the list, its BIOS may have it in RAID mode instead of AHCI; changing that can stop an installed Windows from starting."
+}
 mkdir -p /dessert /tmp
 
 # ---------------------------------------------------------------- what to start
@@ -177,7 +196,7 @@ if [ -n "$STICK" ]; then
 fi
 if [ $START = installed ]; then DEV=$SYS; FROM=nvme; else DEV=$STICK; FROM=stick; fi
 log "found dessert volume on $FROM at $DEV (stick=${STICK:-none} nvme=${SYS:-none}), starting: $START"
-mount -t vfat -o rw,flush,umask=000 "$DEV" /dessert || fail "mount $DEV failed"
+mount -t vfat -o rw,flush,umask=000 "$DEV" /dessert || fail "the Dessert volume $DEV cannot be opened" "start again. If it stays like this, write the USB stick again, or start from the stick and choose Install or update, then Update."
 G=/dessert/dessert
 
 # ---------------------------------------------------------------- logs
@@ -248,7 +267,7 @@ fi
 # ---------------------------------------------------------------- Google's system
 # super.img holds all partitions; super.layout says where: "name first_sector sectors" (usb/make_super.py), system_a first. Each one is
 # mounted through a loop device of its own, and also made as the device-mapper device that Android's own programs expect.
-[ -f $G/super.img ] && [ -f $G/super.layout ] || fail "$G/super.img or super.layout is missing"
+[ -f $G/super.img ] && [ -f $G/super.layout ] || fail "Google's system is missing on the volume $DEV (super.img or super.layout)" "write the USB stick again, or start from the stick and choose Install or update, then Update."
 CR=$(printf '\r')  # a super.layout written on Windows had CRLF: dmctl refuses the size "2221608\r" (rc=234) and vold reboots
 mkdir -p /new
 dmctl() { LD_LIBRARY_PATH=/system/lib64/bootstrap:/system/lib64 chroot /new /system/bin/bootstrap/linker64 /system/bin/dmctl "$@"; }
@@ -260,7 +279,7 @@ mount_partitions() {
       log "$_name on $_to"
     else
       log "$_name could not be mounted on $_to"
-      [ $_name = system_a ] && fail "no system"
+      [ $_name = system_a ] && fail "Google's system on the volume $DEV is damaged (system_a does not open)" "write the USB stick again, or start from the stick and choose Install or update, then Update."
     fi
     _i=$((_i+1))
   done < $G/super.layout

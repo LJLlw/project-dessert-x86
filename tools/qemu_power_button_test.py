@@ -59,13 +59,15 @@ def main():
             g.sh('input keyevent KEYCODE_SLEEP'); time.sleep(5)
             c = state(); q.check('the PC asleep: the screen is off', c and 'Awake' not in c, c)
             n = g.sh('cat /sys/power/suspend_stats/success')
-            g.sh('{ (sleep 2; echo dessert-test > /sys/power/wake_unlock) > /dev/null 2>&1 & }')      # now Android puts the PC to sleep itself
+            g.sh('{ (sleep 2; echo dessert-test > /sys/power/wake_unlock; sleep 14; (cat /sys/power/wake_lock; dumpsys power | grep -a "_WAKE_LOCK\\|mWakeLockSummary\\|mHoldingWakeLock"; '
+                 'cd /sys/class/wakeup; for w in *; do [ "$(cat $w/active_time_ms)" = 0 ] || echo "active: $(cat $w/name)"; done) > /data/local/tmp/awake.txt) > /dev/null 2>&1 & }')      # now Android puts the PC to sleep itself
             time.sleep(25)
             press(); time.sleep(6)
             c = state(); q.check('the PC asleep: after a press the screen comes on', 'Awake' in c, c or 'no answer: the PC still sleeps')
             m = g.sh('cat /sys/power/suspend_stats/success; dmesg | grep -a "PM: suspend \\|screen left off" | tail -4')
             q.check('the PC really slept, in s2idle', m.split()[:1] != [n] and m[:1].isdigit() and 'entry (s2idle)' in m, '%s -> %s' % (n, m))
             print('  sleeps: %s -> %s' % (n, m), flush=True)
+            if m.split()[:1] == [n]: print('  what kept it awake:\n' + g.sh('cat /data/local/tmp/awake.txt'), flush=True)
     subprocess.run(['docker', 'rm', '-f', q.NAME], capture_output=True)
     print('QEMU_POWER_BUTTON_TEST_%s' % ('FAIL' if q.FAIL else 'PASS'))
     return 1 if q.FAIL else 0
