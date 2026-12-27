@@ -23,6 +23,8 @@ say() { echo "$*" >> "$T/said"; }
 die() { echo "DIE: $*" >> "$T/said"; exit 3; }
 check() { cmp -s "$1" "$2" || die "verify failed: $2"; }
 modprobe() { :; }; mount() { return 1; }
+# Like busybox on the real efivarfs, where files cannot be positioned: "od -j N FILE" shows the first bytes, and there is no error.
+od() { case " $* " in *" -j"*efivars*) for _a; do shift; case $_a in -j*) ;; *) set -- "$@" "$_a";; esac; done;; esac; command od "$@"; }
 fw_sb() { printf '\007\000\000\000\00'"$1" > "$T/fw/efivars/SecureBoot-8be4df61-93ca-11d2-aa0d-00e098032b8c"; }
 fail=0
 ok()  { echo "ok $1"; }
