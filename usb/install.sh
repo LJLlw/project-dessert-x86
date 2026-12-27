@@ -542,7 +542,7 @@ fi
 # NVMe and SATA work from the start. For eMMC a module has to be loaded, from the stick.
 MODULES=$G/modules/lib/modules
 if [ -z "$(ls -d /sys/block/mmcblk* 2>/dev/null)" ]; then
-  if [ -f "$MODULES/$(uname -r)/modules.dep" ] && ! mountpoint -q /lib/modules; then mount --bind "$MODULES" /lib/modules; fi
+  if [ -f "$MODULES/$(uname -r)/modules.dep" ] && ! grep -q ' /lib/modules ' /proc/mounts; then mount --bind "$MODULES" /lib/modules; fi
   modprobe -q sdhci-pci && log "install: looking for eMMC (sdhci-pci loaded)"
 fi
 # disk_kind NAME: NVMe, eMMC or SATA; nothing for a disk that is no target. What is plugged into USB never is, whatever it calls itself, and
