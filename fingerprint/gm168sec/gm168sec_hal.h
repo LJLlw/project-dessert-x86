@@ -8,7 +8,7 @@
  * That driver is a libfprint driver: its device layer runs on libfprint's
  * FpiSsm async state machine, GUsb bulk transfers, and glib. None of that
  * exists on Bionic, so this file is a blocking rewrite of the same protocol,
- * in the shape of upstream gbos-x86's fingerprint/goodix.h (MOC backend):
+ * in the shape of ../goodix.h (MOC backend):
  * plain C, static inline, usbfs ioctls, no glib, no libfprint.
  *
  * What is ported faithfully (same bytes on the wire):
@@ -67,10 +67,7 @@
  *     the policy header works unchanged. Windows Hello / fprintd
  *     templates live elsewhere and are never touched.
  *   - Matching is the Milan runtime (milan/), behind the gm_matcher
- *     interface below. Without GM168SEC_WITH_MILAN the matcher stubs
- *     return GM168SEC_ERR_NO_MATCHER: the HAL still probes, registers
- *     and reports sensor properties (Milestone 0), but enroll and
- *     identify refuse cleanly instead of pretending to work.
+ *     interface below (matcher.c).
  *
  * Transport differences from the 53x5 parts, verified in
  * seaweeduk/goodix53x5-libfprint#33: endpoints 0x01 OUT / 0x83 IN
@@ -133,7 +130,7 @@
 #define GM168SEC_PSK_HASH_TYPE 0xbb020001
 #define GM168SEC_FW_EXPECTED "GF5288_GM168SEC_APP_13016"
 
-/* Template files live in the HAL's DATA_DIR (dessert_fp_533c.c), one per GBOS name:
+/* Template files live in the HAL's DATA_DIR (dessert_fp_533c.c), one per template name:
  *   <DATA_DIR>/tpl-DSRT-<instance>-u<user>-<id>.bin
  * Milan preprocess state (persistence.c format, version 2):
  *   <DATA_DIR>/milan-state.bin
@@ -223,7 +220,7 @@ struct goodix {
 	uint8_t fdt_base_down[24];
 	uint8_t fdt_base_up[24];
 	bool fdt_base_valid;
-	/* Milan matcher state, owned by milan_matcher.c (opaque here). */
+	/* Milan matcher state, owned by matcher.c (opaque here). */
 	void *milan_state;
 	bool delete_blocked;	/* kept for policy-header compatibility; unused */
 };
@@ -2167,7 +2164,7 @@ static inline void goodix_emit(const struct goodix_ev *ev, int kind, int value)
 }
 
 /* ---- host template files ----
- * Templates are Milan blobs, one file per GBOS name. The policy header
+ * Templates are Milan blobs, one file per template name. The policy header
  * classifies by name, so Windows/fprintd templates (which live in
  * /var/lib/fprint, not here) can never be deleted by reconcile. */
 static inline int gm_tpl_path(char *out, size_t out_len, const char *uid)
@@ -2265,9 +2262,7 @@ static inline int goodix_delete_template(struct goodix *s, const struct goodix_t
 }
 
 /* ---- matcher interface ----
- * The Milan runtime (milan/milan_matcher.c) implements these three
- * functions; milan_matcher_stub.c implements them as
- * GM168SEC_ERR_NO_MATCHER. build.sh links exactly one of the two.
+ * matcher.c implements these with the Milan runtime (milan/).
  * The gallery is the caller's stored templates, in the same order as
  * @uids. enroll_sample returns 0 (sample accepted), GOODIX_RETRY
  * (bad image: lift and touch again), GOODIX_DUPLICATE (dup_uid set to
