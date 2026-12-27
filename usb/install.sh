@@ -806,9 +806,37 @@ say "Every file is right."
 # --- boot menus ---
 TITLE="Googlebook OS (Project Dessert x86)"
 # The firmware's own. Many show new entries only after a restart, and some not at all; the disk's fallback, EFI/BOOT, works without.
+# >>> firmware_entry (tools/test_boot_entry.sh runs this block)
+disk_tables() { for _b in $(ls ${1:-/sys/block} | grep -vE '^(loop|ram|zram|dm-)'); do tool sfdisk -d /dev/$_b 2>/dev/null; done | tr 'A-Z' 'a-z'; }
+# firmware_list: "NUMBER PARTITION-ID" of each entry with our title
+firmware_list() {
+  tool efibootmgr -v 2>/dev/null | grep -F "$TITLE" | tr 'A-Z' 'a-z' |
+    sed -n 's/^boot\([0-9a-f]\{4\}\)[* ].*hd([0-9]*,gpt,\([0-9a-f-]\{36\}\),.*/\1 \2/p'
+}
+# firmware_entry first|last: one entry for this installation; its number is in FW_NEW. An older one of ours goes when it is for this same EFI
+# partition or for a partition that no disk here has any more. "last" leaves the computer's own choice (Windows) where it is.
+firmware_entry() {
+  FW_NEW=
+  tool efibootmgr >> $L/install.log 2>&1 || return 1
+  _tables=$(disk_tables)
+  _target=$(echo "$_tables" | sed -n "s#^$TARGET_EFI  *:.* uuid=\([0-9a-f-]*\).*#\1#p")
+  firmware_list > /tmp/fw_entries
+  while read -r _nr _id; do
+    if [ "$_id" = "$_target" ] || ! echo "$_tables" | grep -q "uuid=$_id"; then tool efibootmgr -q -b $_nr -B >> $L/install.log 2>&1; fi
+  done < /tmp/fw_entries
+  _at=0
+  [ $1 = first ] || _at=$(tool efibootmgr 2>/dev/null | sed -n 's/^BootOrder: *//p' | tr ',' '\n' | grep -c .)
+  # --index: this efibootmgr (18) has -I in its help and does not know it
+  tool efibootmgr -c --index $_at -d $TD -p ${TARGET_EFI#$P} -L "$TITLE" -l "\\$(echo $KDIR | tr / '\\')\\BOOTX64.EFI" >> $L/install.log 2>&1 || return 1
+  FW_NEW=$(firmware_list | sed -n "s/ $_target\$//p" | head -n 1)
+  [ -n "$FW_NEW" ]
+}
+# <<< firmware_entry
+FW_NEW=
 if [ -d /sys/firmware/efi ] && [ -f $I/bin/efibootmgr ]; then
   sb_firmware_on      # for efivarfs, which it mounts
-  if tool efibootmgr -c -d $TD -p ${TARGET_EFI#$P} -L "$TITLE" -l "\\$(echo $KDIR | tr / '\\')\\BOOTX64.EFI" >> $L/install.log 2>&1; then
+  _place=first; [ $INSTALL_MODE != dualboot ] || _place=last
+  if firmware_entry $_place; then
     say "Added to the computer's boot menu: $TITLE"
   else
     echo "no entry in the firmware's boot menu (see above)" >> $L/install.log
@@ -855,6 +883,7 @@ say "=============================================================="
 if [ $INSTALL_MODE = dualboot ]; then
   say " Done. Project Dessert x86 is on $TD, next to what was there before."
   say " To start it, choose '$TITLE' in GRUB or in the computer's boot menu (often F12)."
+  [ -n "$FW_NEW" ] || say " If it is not in that menu: start Windows and run Setup-Boot-Menu.bat from this stick, as administrator."
 else
   say " Done. Project Dessert x86 is on $TD."
   say " If something else starts, choose '$TITLE' in the computer's boot menu (often F12, F9 or Esc)."
@@ -869,5 +898,7 @@ printf 'choice [1]: ' > $TTY
 REPLY=; read -r -t 30 REPLY < $TTY
 echo "choice: ${REPLY:-1}" >> $L/install.log
 if [ "$REPLY" = 2 ]; then say "Switching off ..."; sleep 1; fat_off poweroff; fi
+# Next to another system the next start, and only that one, is ours. The order of the systems stays.
+[ $INSTALL_MODE != dualboot ] || [ -z "$FW_NEW" ] || tool efibootmgr -q -n $FW_NEW >> $L/install.log 2>&1
 say "Restarting. Remove the USB stick now ..."; sleep 2
 fat_off reboot
