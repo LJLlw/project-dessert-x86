@@ -134,6 +134,46 @@ kept "a failed mount is reported, Google's table stays" "NOT added"; MOUNT_FAIL=
 fresh 10 X; cam 1-6 30c9:0042 fixed Cam $C; mv "$TABLE" "$R/moved"; dessert_webcam_front
 [ ! -e "$TABLE" ] && [ ! -e "$R/log" ] && ok "image without the table: nothing happens" || bad "missing table"
 
+# video sizes: 1080p goes when no built-in webcam has it
+sed -n '/^dessert_over()/,/^}/p' "$HOOK" > "$T/over.sh"; . "$T/over.sh"
+mount() { [ "${MOUNT_FAIL:-0}" = 0 ] && cp "$2" "$3"; }
+sizes() { # NAME gone|kept
+  P=$NEWROOT/vendor/etc/media_profiles_camera_x.xml; X=$NEWROOT/vendor/etc/data/hal_configs/camera_default.xml; mkdir -p "${X%/*}"
+  python3 -I - "$P" "$X" <<'PY'
+import sys
+p = ''.join('    <EncoderProfile quality="%s">\n      <Video codec="h264"/>\n    </EncoderProfile>\n' % q for q in ('720p', 'timelapse720p', '1080p', 'timelapse1080p'))
+open(sys.argv[1], 'w').write('<MediaSettings>\n  <CamcorderProfiles cameraId="0">\n%s    <ImageEncoding quality="90"/>\n  </CamcorderProfiles>\n  <VideoEncoderCap maxFrameHeight="1080"/>\n</MediaSettings>\n' % p)
+open(sys.argv[2], 'w').write('<CameraConfiguration><cameras1><p1080-support>PRESENT</p1080-support><p4k-support>NOT_PRESENT</p4k-support></cameras1></CameraConfiguration>\n')
+PY
+  cp "$P" "$R/p"; cp "$X" "$R/x"; dessert_webcam_sizes "$(dessert_webcam_pick /dev/null)"
+  if python3 -I - "$2" "$P" "$X" "$R/p" "$R/x" <<'PY'
+import sys, xml.etree.ElementTree as E
+q = [e.get('quality') for e in E.parse(sys.argv[2]).iter('EncoderProfile')]; t = E.parse(sys.argv[3]); same = all(open(a).read() == open(b).read() for a, b in ((sys.argv[2], sys.argv[4]), (sys.argv[3], sys.argv[5])))
+gone = q == ['720p', 'timelapse720p'] and t.find('.//p1080-support').text == t.find('.//p4k-support').text == 'NOT_PRESENT' and 'maxFrameHeight="1080"' in open(sys.argv[2]).read()
+sys.exit(not (gone if sys.argv[1] == 'gone' else same))
+PY
+  then ok "$1"; else bad "$1"; fi
+}
+H=mjpg:1280x720,640x480+yuyv:640x480
+fresh 31 X; cam 1-6 04f2:b6ea fixed Cam $H; sizes "video: 720p webcam, 1080p goes" gone
+fresh 31 X; cam 1-6 04f2:b6ea unknown Cam $H; sizes "video: the same, firmware does not say fixed" gone
+fresh 10 X; cam 1-6 0408:4052 fixed Quanta $H; sizes "video: also for a webcam Google's table has" gone
+fresh 10 X; cam 1-6 04f2:b6ea fixed Cam $H grey:640x360; sizes "video: colour and infrared under one id" gone
+fresh 10 X; cam 1-6 04f2:b6ea fixed Cam mjpg:1600x1200,1280x720; sizes "video: 1600x1200 is no 1080p" gone
+fresh 10 X; cam 1-6 04f2:b6ea fixed Cam $H; cam 1-2 046d:0825 removable Logitech $C; sizes "video: a plugged-in 1080p webcam does not count" gone
+fresh 10 X; cam 1-6 04f2:b6ea fixed Cam $C; sizes "video: 1080p webcam, nothing changes" kept
+fresh 10 X; cam 1-6 04f2:b6ea fixed Cam mjpg:3840x2160; sizes "video: 4K webcam, nothing changes" kept
+fresh 10 X; cam 1-6 04f2:b6ea fixed Cam $H; cam 1-7 04f2:b6eb fixed Rear $C; sizes "video: one of two built-in webcams has 1080p, nothing changes" kept
+fresh 10 X; cam 1-6 04f2:b6ea fixed Cam yuyv:640x480; sizes "video: 640x480 webcam, nothing changes (no size of the list fits)" kept
+fresh 10 X; cam 1-2 046d:0825 removable Logitech $H; sizes "video: only a plugged-in webcam, nothing changes" kept
+fresh 3 X; cam 1-6 046d:0825 unknown Logi $H; sizes "video: desktop PC, nothing changes" kept
+fresh 10 X; sizes "video: no webcam, nothing changes" kept
+fresh 32 "Latitude 7320 Detachable"; cam 1-6 04f2:b6ea fixed Cam $H; sizes "video: camera bridge, nothing changes" kept
+fresh 10 X; cam 1-6 04f2:b6ea fixed Cam $H; WEBCAM_1080P=1; sizes "video: WEBCAM_1080P=1" kept; unset WEBCAM_1080P
+fresh 10 X; cam 1-6 04f2:b6ea fixed Cam $H; MOUNT_FAIL=1; sizes "video: a failed mount changes nothing" kept; MOUNT_FAIL=0
+fresh 10 X; cam 1-6 04f2:b6ea fixed Cam $H; dessert_webcam_sizes "" && [ ! -e "$R/log" ] && ok "video: image without the lists" || bad "video: missing lists"
+grep -qx 'dessert_webcam_sizes "$(dessert_webcam_pick /dev/null)"' "$HOOK" && ok "hook.sh calls it too" || bad "hook.sh never calls dessert_webcam_sizes"
+
 grep -qx dessert_webcam_front "$HOOK" && ok "hook.sh calls it" || bad "hook.sh never calls dessert_webcam_front"
 [ "$(grep -nx dessert_webcam_front "$HOOK" | cut -d: -f1)" -gt "$(grep -n 'USB camera: pictures decoded by the processor' "$HOOK" | cut -d: -f1)" ] \
   && ok "after the non-Intel copy of the table (so both changes stay)" || bad "order with the JPEG decoder change"

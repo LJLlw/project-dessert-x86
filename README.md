@@ -235,7 +235,7 @@ to its maintainer and to [everyone who contributed to it](https://github.com/lin
 **[Project Churro](https://github.com/alesimula/project-churro)** by alesimula brings Googlebook OS to ordinary PCs too. Several of our fixes began with ideas from it:
 graphics on AMD and on 5th gen Intel, video effects on PCs without an AI chip, and keeping Google's firmware updaters away from a PC's own firmware. Thank you!
 
-Thanks also to everyone who sent changes to this project: RayTrunk, Artem Pozharov, Daniel Long and ivanrg1981.
+Thanks also to everyone who sent changes to this project: RayTrunk, Artem Pozharov, Daniel Long, ivanrg1981 and R3g1nald_C0pp3r.
 
 Also used, with thanks:
 

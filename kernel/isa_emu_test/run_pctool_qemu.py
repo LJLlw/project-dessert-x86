@@ -3,6 +3,7 @@
   keymap     the emulated AT keyboard's codes 0x85, 0x86 and 0x9e get brightness down/up and touchpad toggle (EVIOCGKEYCODE)
   daemon     radio keys of an input device that appears after the start: each runs the script once, a second press within a second is
              dropped, the slider works; no processes are left behind
+  console    a key typed is written on the text console before it, and neither written nor kept for a reader afterwards
   usbswitch  a build that also knows QEMU's USB CD drive sends it the eject: QEMU reports the tray open
 Needs qemu-system-x86_64 (QEMU env var = command prefix) and gcc with static libc. Prints PCTOOL_QEMU_TEST_PASS."""
 import json, os, pathlib, shlex, socket, subprocess, sys, tempfile, time
@@ -34,6 +35,12 @@ echo "key 237" >&3; acts 3; echo "slider 1" >&3; acts 4; echo "slider 0" >&3; ac
 echo "ACTS $(tr '\n' ',' < /tmp/acts)"
 echo "ZOMBIES $(ps | grep -c '\[sh\]')"
 cat /tmp/d.log; kill $D
+exec 4<>/dev/tty1; stty -F /dev/tty1 echo icanon; printf '\033[2J\033[H' >&4
+seen() { tr -cd 'xyz' < /dev/vcs1; }
+echo TYPE_1; i=0; until [ "$(seen)" = xxx ] || [ $i -gt 50 ]; do usleep 100000; i=$((i+1)); done; echo "SEEN_BEFORE [$(seen)]"
+/dessert-pctool console; echo "CONSOLE rc=$?"
+echo TYPE_2; sleep 3; echo "SEEN_AFTER [$(seen)]"
+stty -F /dev/tty1 -icanon min 0 time 0; echo "KEPT [$(timeout 1 dd if=/dev/tty1 bs=64 count=1 2>/dev/null)]"; exec 4>&-
 i=0; until [ -e /sys/bus/usb/devices/1-1/idVendor ] || [ $i -gt 50 ]; do usleep 100000; i=$((i+1)); done
 /dessert-pctool-usb usbswitch; echo "USBSWITCH rc=$?"
 dmesg | grep -E 'BUG:|Oops|WARNING: CPU|Call Trace' && echo KERNEL_WARN || echo KERNEL_CLEAN
@@ -63,14 +70,24 @@ with tempfile.TemporaryDirectory() as tmp:
         '-kernel', str(t / 'kernel'), '-initrd', str(t / 'rd.cpio'), '-append', 'console=ttyS0 8250.nr_uarts=1 panic=-1 loglevel=4 rdinit=/init'])
     deadline = time.time() + 180
     def text(): return serial.read_text(errors='replace') if serial.exists() else ''
-    while q.poll() is None and time.time() < deadline and 'GUEST_DONE' not in text(): time.sleep(0.1)
+    s = f = None
+    def ask(command):
+        f.write(json.dumps(command) + '\n'); f.flush()
+        a = json.loads(f.readline())
+        while 'return' not in a and 'error' not in a: a = json.loads(f.readline())
+        return a
+    keys = {'TYPE_1': 'x', 'TYPE_2': 'y'}
+    while q.poll() is None and time.time() < deadline and 'GUEST_DONE' not in text():
+        if f is None and qmp.exists():
+            s = socket.socket(socket.AF_UNIX); s.connect(str(qmp)); f = s.makefile('rw'); f.readline(); ask({'execute': 'qmp_capabilities'})
+        for mark in [m for m in keys if f and m in text()]:
+            for _ in range(3):
+                ask({'execute': 'send-key', 'arguments': {'keys': [{'type': 'qcode', 'data': keys[mark]}]}}); time.sleep(0.25)
+            del keys[mark]
+        time.sleep(0.1)
     out = text()
     if q.poll() is None:
-        s = socket.socket(socket.AF_UNIX); s.connect(str(qmp)); f = s.makefile('rw'); f.readline()
-        for c in ('qmp_capabilities', 'query-block'):
-            f.write(json.dumps({'execute': c}) + '\n'); f.flush()
-            a = json.loads(f.readline())
-            while 'return' not in a: a = json.loads(f.readline())
+        a = ask({'execute': 'query-block'})
         tray = next((b.get('tray_open') for b in a['return'] if b['device'] == 'cd'), None)
         f.write(json.dumps({'execute': 'quit'}) + '\n'); f.flush()
     try: q.wait(timeout=30)
@@ -85,6 +102,9 @@ check(lines.get('AFTER') == '224 225 530', f'AT keyboard codes named (before {li
 check(lines.get('BEFORE') != lines.get('AFTER'), 'the kernel did not know them before')
 check(lines.get('ACTS') == 'radio rfkill,radio wlan,radio bluetooth,radio switch-on,radio switch-off,', f'radio keys (got {lines.get("ACTS")})')
 check(lines.get('ZOMBIES') == '0', 'no processes left behind')
+check(lines.get('SEEN_BEFORE') == '[xxx]', f'console: typed keys show up without it (got {lines.get("SEEN_BEFORE")})')
+check('CONSOLE rc=0' in out and lines.get('SEEN_AFTER') == '[xxx]' and lines.get('KEPT') == '[]',
+      f'console: no longer after it, and none are kept (got {lines.get("SEEN_AFTER")}, kept {lines.get("KEPT")})')
 check('USBSWITCH rc=0' in out and tray is True, f'USB eject reached the drive (tray open: {tray})')
 check('KERNEL_CLEAN' in out, 'no kernel warning/oops')
 if fails:

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 /*
- * dessert-pctool: three small jobs for PC laptops that Android leaves undone. Static: the first two run in stage0, before Android.
+ * dessert-pctool: small jobs for PC laptops that Android leaves undone. Static: the first two run in stage0, before Android.
  *
  *   dessert-pctool keymap HWDB       name the Fn keys the AT keyboard sends as unknown codes, from systemd's keyboard hwdb
  *   dessert-pctool usbswitch         take USB Wi-Fi sticks out of their "driver CD" mode; exit 0 when one was switched
@@ -8,6 +8,7 @@
  *        radio   airplane, Wi-Fi and Bluetooth keys: runs "/system/bin/sh SCRIPT radio KEY" (usb/optimize.sh)
  *        panel   AMD panel power saving (ABM): level 3 on battery, 0 on the charger
  *   dessert-pctool panel             set the panel level once
+ *   dessert-pctool console           what is typed in Android no longer reaches the text console behind it
  *   dessert-pctool version           sha256 of this source (tools/test_pctool.sh: the binary matches it)
  *
  * Adapted from CapivaOS (github.com/mateusseiboth/android_device_pc_x86_64, Apache-2.0): keyboard/pc-keymap.c, wifi/pc-radio-keys.c,
@@ -23,6 +24,7 @@
 #include <glob.h>
 #include <limits.h>
 #include <linux/input.h>
+#include <linux/kd.h>
 #include <linux/netlink.h>
 #include <linux/usbdevice_fs.h>
 #include <poll.h>
@@ -37,6 +39,7 @@
 #include <sys/socket.h>
 #include <sys/stat.h>
 #include <sys/sysmacros.h>
+#include <termios.h>
 #include <time.h>
 #include <unistd.h>
 
@@ -625,6 +628,30 @@ static int run_daemon(int argc, char **argv) {
     }
 }
 
+/*
+ * Googlebooks have no text console. Ours takes every key as well, the lock screen's PIN and passwords included, writes them on a screen
+ * nobody sees and shows them when Android stops (found by R3g1nald_C0pp3r on an X13 Yoga). Android reads /dev/input and does not need it.
+ */
+static int quiet_console(void) {
+    int mode = -1, fd = open("/dev/tty1", O_RDWR | O_NOCTTY | O_CLOEXEC | O_NONBLOCK);
+    struct termios t;
+    if (fd < 0) {
+        say("console: /dev/tty1: %s", strerror(errno));
+        return 1;
+    }
+    int off = !ioctl(fd, KDSKBMODE, K_OFF) && !ioctl(fd, KDGKBMODE, &mode) && mode == K_OFF;
+    /* the second lock, should something switch the keyboard on again: nothing typed is shown */
+    int echo = tcgetattr(fd, &t);
+    if (!echo) {
+        t.c_lflag &= ~(tcflag_t)(ECHO | ECHONL);
+        echo = tcsetattr(fd, TCSANOW, &t);
+    }
+    tcflush(fd, TCIFLUSH);
+    close(fd);
+    say("console: keyboard %s, echo %s", off ? "off" : "STILL ON", echo ? "STILL ON" : "off");
+    return !off || echo;
+}
+
 int main(int argc, char **argv) {
     const char *r = getenv("PCTOOL_ROOT");
     if (r)
@@ -637,12 +664,14 @@ int main(int argc, char **argv) {
         set_panels();
         return 0;
     }
+    if (argc == 2 && !strcmp(argv[1], "console"))
+        return quiet_console();
     if (argc >= 4 && !strcmp(argv[1], "daemon"))
         return run_daemon(argc - 2, argv + 2);
     if (argc == 2 && !strcmp(argv[1], "version")) {
         puts(DESSERT_SRC_SHA);
         return 0;
     }
-    fprintf(stderr, "usage: dessert-pctool keymap HWDB | usbswitch | daemon SCRIPT [radio] [panel] | panel | version\n");
+    fprintf(stderr, "usage: dessert-pctool keymap HWDB | usbswitch | daemon SCRIPT [radio] [panel] | panel | console | version\n");
     return 2;
 }

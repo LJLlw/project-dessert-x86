@@ -79,6 +79,8 @@ AIR=disabled; r rfkill "connectivity airplane-mode enable"; AIR=enabled; r rfkil
 r switch-off "connectivity airplane-mode enable"; r switch-on "connectivity airplane-mode disable"
 S_wifi_on=2; r wlan "wifi set-wifi-enabled disabled"; S_wifi_on=0; r wlan "wifi set-wifi-enabled enabled"; S_bluetooth_on=1; r bluetooth "bluetooth_manager disable"
 S_bluetooth_on=0; r bluetooth "bluetooth_manager enable"; BOOTED=0; r rfkill ""
+# console: before Android takes keys, on every computer; fails without a text console (the real one: run_pctool_qemu.py)
+sed -n '/^on post-fs-data$/,/^on boot$/p' "$ROOT/usb/hook.sh" | grep -q '^    exec u:r:shell:s0 root root -- /system/bin/sh -c "/postinstall/dessert/installer/bin/dessert-pctool console > /dev/kmsg 2>&1"$' || fail "console: not in hook.sh"
 for o in FN_KEYS RADIO_KEYS PANEL_POWER_SAVING; do grep -q "^#@option $o$" "$ROOT/usb/dessert.cfg" || fail "dessert.cfg: no $o"; done
 [ -f "$ROOT/usb/installer/hwdb/LGPL-2.1.txt" ] || fail "the hwdb's licence is missing"
 echo PCTOOL_TEST_PASS
