@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Writes the Latitude 7320 Detachable speaker profiles usb/audio/dsp/latitude_7320_<profile>.ini.
+"""Writes the speaker profiles usb/audio/dsp/latitude_7320_<profile>.ini and, for every other laptop, laptop_<profile>.ini.
 
 dsp.ini as Google's audio service (dras, ChromeOS CRAS format) reads it from /vendor/etc/audio/<card dir>/dsp.ini:
   [src] source -> [eq] eq2 -> [comp] drc -> [snk] sink, device=speaker.
@@ -8,13 +8,15 @@ dsp.ini as Google's audio service (dras, ChromeOS CRAS format) reads it from /ve
        5 highshelf, 6 peaking. For highpass the "Q" is the resonance in dB (0 = no peak).
   drc: input_4.. = exactly 25 values (DRCParams::new_from_ini_sequence): emphasis_disabled, then 3 bands, each
        "crossover Hz (0 for the first), enable, threshold dB, knee dB, ratio, attack s, release s, post gain dB".
-The laptop has one RT1316 amplifier ("rt1316-l1-mono"): both channels get the same filters.
-Not measured: a conservative starting point for 13-inch tablet speakers (no boost below the high-pass, at most +4.5 dB).
+The 7320 has one RT1316 amplifier ("rt1316-l1-mono"); everywhere both channels get the same filters.
+Not measured: a conservative starting point for 13-inch tablet speakers (no boost below the high-pass, at most +4.5 dB). The laptop's
+profiles are for small speakers that sound thin (first: Surface Laptop 3): more from 150 to 400 Hz, less around 3 kHz, and nothing under
+90 Hz, which such speakers only rattle at. The compressor's lowest band takes back what the boost would overdrive when it is loud.
 Run: python3 tools/gen_speaker_dsp.py   (rewrites the files; tools/test_audio_config.sh checks them)
 """
 import os
 
-PROFILES = {
+TABLET = {
     # name: (eq stages [(type, Hz, Q, dB)], drc bands [(crossover Hz, threshold, knee, ratio, attack, release, post gain)])
     "balanced": ([(2, 140, 0.0, 0.0), (6, 220, 1.0, 3.5), (6, 600, 1.4, -2.0), (6, 3000, 1.0, 1.5), (5, 9000, 0.707, 2.0)],
                  [(0, -24, 20, 3.0, 0.005, 0.2, 2.0), (250, -20, 20, 2.0, 0.005, 0.2, 2.0), (2500, -22, 15, 3.0, 0.002, 0.15, 0.5)]),
@@ -23,12 +25,20 @@ PROFILES = {
     "vocal":    ([(2, 170, 0.0, 0.0), (6, 250, 1.0, 1.0), (6, 600, 1.4, -2.5), (6, 2500, 1.0, 3.0), (5, 8000, 0.707, 1.0)],
                  [(0, -24, 20, 2.0, 0.005, 0.2, 0.5), (300, -22, 20, 2.5, 0.005, 0.2, 2.5), (3000, -22, 15, 3.0, 0.002, 0.15, 1.0)]),
 }
+LAPTOP = {
+    "balanced": ([(2, 90, 0.0, 0.0), (4, 220, 0.0, 3.5), (6, 320, 0.8, 2.0), (6, 3000, 0.9, -2.5), (5, 9000, 0.707, 1.0)],
+                 [(0, -24, 20, 3.0, 0.005, 0.2, 2.0), (250, -20, 20, 2.0, 0.005, 0.2, 1.5), (2500, -22, 15, 2.5, 0.002, 0.15, 0.0)]),
+    "bass":     ([(2, 80, 0.0, 0.0), (4, 220, 0.0, 5.5), (6, 320, 0.8, 2.0), (6, 3000, 0.9, -3.0), (5, 9000, 0.707, 0.5)],
+                 [(0, -26, 20, 4.0, 0.005, 0.25, 3.0), (250, -20, 20, 2.0, 0.005, 0.2, 1.0), (2500, -22, 15, 2.5, 0.002, 0.15, -0.5)]),
+    "vocal":    ([(2, 150, 0.0, 0.0), (6, 300, 0.8, 1.5), (6, 700, 1.4, -1.5), (6, 2200, 1.0, 2.5), (5, 8000, 0.707, 0.5)],
+                 [(0, -24, 20, 2.0, 0.005, 0.2, 0.5), (300, -22, 20, 2.5, 0.005, 0.2, 2.5), (3000, -22, 15, 3.0, 0.002, 0.15, 0.5)]),
+}
 
 def fmt(v):
     return ("%g" % v)
 
-def ini(name, eq, drc):
-    out = ["; Project Dessert x86 Latitude 7320 Detachable speaker profile: %s (written by tools/gen_speaker_dsp.py, do not edit)" % name,
+def ini(laptop, name, eq, drc):
+    out = ["; Project Dessert x86 %sspeaker profile: %s (written by tools/gen_speaker_dsp.py, do not edit)" % (laptop, name),
            "[src]", "label=source", "device=speaker", "output_0={w0:0}", "output_1={w0:1}", "",
            "[eq]", "label=eq2", "input_0={w0:0}", "input_1={w0:1}", "output_2={w1:0}", "output_3={w1:1}"]
     vals = []
@@ -46,8 +56,9 @@ def ini(name, eq, drc):
     return "\n".join(out)
 
 here = os.path.dirname(os.path.abspath(__file__))
-for name, (eq, drc) in PROFILES.items():
-    p = os.path.join(here, "..", "usb", "audio", "dsp", "latitude_7320_%s.ini" % name)
-    with open(p, "w") as fh:
-        fh.write(ini(name, eq, drc))
-    print(os.path.normpath(p))
+for laptop, start, profiles in (("Latitude 7320 Detachable ", "latitude_7320", TABLET), ("", "laptop", LAPTOP)):
+    for name, (eq, drc) in profiles.items():
+        p = os.path.join(here, "..", "usb", "audio", "dsp", "%s_%s.ini" % (start, name))
+        with open(p, "w") as fh:
+            fh.write(ini(laptop, name, eq, drc))
+        print(os.path.normpath(p))
