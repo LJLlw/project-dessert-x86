@@ -10,12 +10,15 @@ T=$(mktemp -d); trap 'rm -rf "$T"' EXIT
 G=$T/dessert; mkdir -p "$G"
 for d in sensors camera thermal display ipu6hal apps modem linux device; do mkdir -p "$G/$d"; done
 : > "$G/dessert_fp"; : > "$G/dessert_fp_syna"; : > "$G/dessert_fp_533c"; : > "$G/dessert_fp_cros"; : > "$G/dessert_fp_cv3"; : > "$G/dessert_thermal_hal"
+# and every other file that install.sh copies when it is there. berberis17.tar.gz is the user's own and in no list of ours.
+for f in $(sed -n 's/^\[ -f "\$G\/\([^"]*\)" \] && FILES=.*/\1/p' "$ROOT/usb/install.sh"); do [ "$f" = berberis17.tar.gz ] || : > "$G/$f"; done
+[ -f "$G/google-ota.pub" ] || { echo "FAIL: the optional files of usb/install.sh were not found"; exit 1; }
 sed -n '/^FILES="/,/^for d in \$DIRS; do \[ -d/p' "$ROOT/usb/install.sh" | grep -v -e '^for d in \$DIRS' -e '^for f in \$FILES' > "$T/lists.sh"
 FILES=; DIRS=; . "$T/lists.sh"
 [ -n "$FILES" ] && [ -n "$DIRS" ] || { echo "FAIL: could not read FILES/DIRS from usb/install.sh"; exit 1; }
 # Items each tool gets elsewhere: super.img/super.layout are built separately by make_dessert86_image.sh and
 # install_dualboot.sh; deploy_stick.sh never copies the big items (super.img, bootdisk.img, firmware/) and replaces
-# modules/ by build id; sensors/ comes from the experimental sensor payload (image_payload.sh stage).
+# modules/ by build id; there sensors/ comes from the experimental sensor payload (image_payload.sh stage).
 # ipu6hal/ is never in usb/: make_dessert86_image.sh --model latitude-7320 builds it from the IPU6 HAL pack (build/ipu6hal-pack).
 skip() { case " $2 " in *" $1 "*) return 0;; esac; return 1; }
 fail=0
@@ -32,8 +35,12 @@ for i in $(grep -o '/postinstall/dessert/[A-Za-z0-9_.-]*' "$ROOT/usb/hook.sh" | 
   [ "$i" = logs ] && continue
   case " $FILES $DIRS " in *" $i "*) ;; *) echo "FAIL: hook.sh uses /postinstall/dessert/$i but usb/install.sh does not copy it"; fail=1;; esac
 done
-check tools/make_dessert86_image.sh "super.img super.layout sensors ipu6hal"
-check tools/install_dualboot.sh "super.img super.layout"
+# "$G/dessert.cfg.default" is written with its folder there, so the pattern above does not see it
+for t in make_dessert86_image install_dualboot; do grep -q '^cp "$U/dessert.cfg" "$G/dessert.cfg.default"' "$ROOT/tools/$t.sh" || { echo "FAIL: tools/$t.sh does not make dessert.cfg.default"; fail=1; }; done
+for f in google-ota.pub port_anchors.txt; do grep -q "'$f'" "$ROOT/tools/build_windows.py" || { echo "FAIL: tools/build_windows.py does not copy $f"; fail=1; }; done
+check tools/make_dessert86_image.sh "super.img super.layout dessert.cfg.default sensors ipu6hal"
+grep -q 'cp -R "$U/sensors" "$G/sensors"' "$ROOT/tools/make_dessert86_image.sh" || { echo "FAIL: make_dessert86_image.sh does not include sensors/ of its source"; fail=1; }
+check tools/install_dualboot.sh "super.img super.layout dessert.cfg.default"
 check tools/deploy_stick.sh "super.img super.layout bootdisk.img firmware modules sensors ipu6hal"
 # build.sh must build what the stick runs on the Latitude 7320: cameras on and the sensor sub-HAL from the prepared
 # inputs when present (usb/dessert.cfg keeps CAMERA_BRIDGE=0 on purpose), for the USB image and the dual-boot install.
