@@ -98,11 +98,11 @@ fi
   printf '\nWARNING: Google'"'"'s system cannot start on this computer: its processor (%s) has no AVX2.\n' "$DETECTED_CPU_NAME"
 
 # ---- where it comes from. tools/build_windows.py and tools/publish_system_update.sh read these lines too
-REL=https://github.com/Stark869/project-dessert-x86/releases/download/modules-k128   # r30 = usb/modules of kernel #128 (6.18.70-dessert-whl)
-MODS=dessert86-modules-6.18.70-dessert-whl-r30.tar.xz;            MODS_SHA=c735f7f4e36226a3fad9fbf87a70256abcd5b187cdf3911c012936bda6288ee7
-# Firmware r5 = r4 + Intel camera/audio firmware for kernel #80 (docs/kernel-driver-audit-2026-12-17.md).
-REL_FW=https://github.com/Stark869/project-dessert-x86/releases/download/firmware-r5
-FW=dessert86-firmware-12dfe670-sof2026.09.2-r5.tar.xz;      FW_SHA=afc871fdcab971ef04f40d29bfb386987a773373e96d90e1a309b3a079be7329
+REL=https://github.com/Stark869/project-dessert-x86/releases/download/modules-k130   # r31 = usb/modules of kernel #130 (6.18.70-dessert-whl)
+MODS=dessert86-modules-6.18.70-dessert-whl-r31.tar.xz;            MODS_SHA=271717621e998795615221d7f784f916e402cfd9e4523d25c108427713edbaf8
+# Firmware r6 = r5 + Atheros Bluetooth (ar3k) and the speaker tuning of the HP OmniBook Ultra 14 (ti/audio/tas2783).
+REL_FW=https://github.com/Stark869/project-dessert-x86/releases/download/firmware-r6
+FW=dessert86-firmware-12dfe670-sof2026.09.2-r6.tar.xz;      FW_SHA=6799bfddc2048cd5cc1601b8abedb79feee3802fb57162f4ecb509c27ec8ae32
 # Intel IPU6 camera firmware (not in the firmware tarball above): same pin as tools/fetch_firmware.py and check_camera_payload.sh.
 CAM_FW_URL=https://raw.githubusercontent.com/intel/ipu6-camera-bins/30e87664829782811a765b0ca9eea3a878a7ff29/lib/firmware/intel/ipu/ipu6_fw.bin
 CAM_FW_SHA=70cbe88d075dc03938a94a897912409c5fdd56dc987b3db2a9a2a867bb2f5f99
@@ -198,7 +198,7 @@ need() { NEED="$NEED
 have_parts || need "Google's system: $GOOGLE (7.7 GB, from Google)"
 [ -x kernel/out/busybox ] || need "busybox (1 MB, from Debian, with docker)"
 have_mods || need "$MODS: drivers (14 MB)"
-[ -f usb/firmware/intel/vsc/ivsc_fw.bin ] || need "$FW: firmware (88 MB)"
+[ -f usb/firmware/ath3k-1.fw ] || need "$FW: firmware (88 MB)"
 [ -f usb/firmware/intel/ipu/ipu6_fw.bin ] || need "ipu6_fw.bin: camera firmware (1 MB, from Intel on GitHub)"
 have_swr || need "$SWR: drawing without a graphics driver (6 MB)"
 have_radv || need "$RADV: graphics driver for AMD (3 MB)"
@@ -266,7 +266,7 @@ if ! have_mods; then
   tar -xJf "build/dl/$MODS" -C usb
   have_mods || die "$MODS has the drivers of $(ls usb/modules/lib/modules), but the kernel here is ${KREL:-unknown}. kernel/build_kernel.sh builds both"
 fi
-if [ ! -f usb/firmware/intel/vsc/ivsc_fw.bin ]; then   # the newest file in it, so that an older set is replaced
+if [ ! -f usb/firmware/ath3k-1.fw ]; then   # the newest file in it, so that an older set is replaced
   fetch "$REL_FW/$FW" "build/dl/$FW" "$FW_SHA"
   tar -xJf "build/dl/$FW" -C usb
 fi

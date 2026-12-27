@@ -6,8 +6,8 @@
 TREE is a complete dessert/ folder (as for qemu_encryption_test.py, which this uses). SELinux blocks (SELINUX_ENFORCE=1). Checks:
   - Android uses the input device "Power Button" (Google's list says to ignore it, hook.sh dessert_ignore_input_devices);
   - with the screen off and the PC awake, a press turns the screen on;
-  - with the PC really asleep (s2idle), a press wakes it and turns the screen on: the kernel's KEY_WAKEUP reaches Android.
---google: IGNORE_INPUT_DEVICES="Power Button", Google's behaviour; then the screen must stay off (the test can tell the two apart).
+  - with the PC asleep (Android suspends it itself, s2idle), a press wakes it and turns the screen on: the kernel's KEY_WAKEUP reaches Android.
+--google: IGNORE_INPUT_DEVICES="Power Button", Google's behaviour; then the screen must stay off (only with the PC awake; the test can tell the two apart).
 Prints QEMU_POWER_BUTTON_TEST_PASS. Needs docker, /dev/kvm and about 6 GB of free memory.
 """
 import argparse, os, shutil, subprocess, sys, time
@@ -49,21 +49,23 @@ def main():
         state = lambda: g.sh('dumpsys power | grep -m1 -o "mWakefulness=[A-Za-z]*"', 30)
         print('  before: %s' % state(), flush=True)
         want = 'stays off' if a.google else 'comes on'
-        for name in ('the PC awake', 'the PC asleep (s2idle)'):
-            g.sh('/system/bin/svc power stayon false; input keyevent KEYCODE_SLEEP')
-            time.sleep(8)
-            c = state(); q.check('%s: the screen is off' % name, c and 'Awake' not in c, c)
-            if 'asleep' in name:
-                n = g.sh('cat /sys/power/suspend_stats/success')
-                g.k += 1
-                g.s.sendall(b'echo s2idle > /sys/power/mem_sleep; echo mem > /sys/power/state\n')      # comes back when the PC wakes
-                time.sleep(10)
-            press()
-            time.sleep(8)
-            c = state(); q.check('%s: after a press the screen %s' % (name, want), ('Awake' in c) != a.google, c)
-            if 'asleep' in name:
-                m = g.sh('cat /sys/power/suspend_stats/success; dmesg | grep -a "screen left off\\|PM: suspend" | tail -4')
-                q.check('the PC really slept', m.split()[:1] != [n] and m[:1].isdigit(), '%s -> %s' % (n, m))
+        # light sleep only: QEMU's q35 loses its power button (its ACPI registers) in S3, with every kernel. The lock keeps the PC awake at first.
+        g.sh('echo s2idle > /sys/power/mem_sleep; echo dessert-test > /sys/power/wake_lock; /system/bin/svc power stayon false; input keyevent KEYCODE_SLEEP')
+        time.sleep(8)
+        c = state(); q.check('the PC awake: the screen is off', c and 'Awake' not in c, c)
+        press(); time.sleep(6)
+        c = state(); q.check('the PC awake: after a press the screen %s' % want, c and ('Awake' in c) != a.google, c)
+        if not a.google:       # with Google's list nothing here would wake the PC for good, so that it could answer
+            g.sh('input keyevent KEYCODE_SLEEP'); time.sleep(5)
+            c = state(); q.check('the PC asleep: the screen is off', c and 'Awake' not in c, c)
+            n = g.sh('cat /sys/power/suspend_stats/success')
+            g.sh('(sleep 2; echo dessert-test > /sys/power/wake_unlock) > /dev/null 2>&1 &')      # now Android puts the PC to sleep itself
+            time.sleep(25)
+            press(); time.sleep(6)
+            c = state(); q.check('the PC asleep: after a press the screen comes on', 'Awake' in c, c or 'no answer: the PC still sleeps')
+            m = g.sh('cat /sys/power/suspend_stats/success; dmesg | grep -a "PM: suspend \\|screen left off" | tail -4')
+            q.check('the PC really slept, in s2idle', m.split()[:1] != [n] and m[:1].isdigit() and 'entry (s2idle)' in m, '%s -> %s' % (n, m))
+            print('  sleeps: %s -> %s' % (n, m), flush=True)
     subprocess.run(['docker', 'rm', '-f', q.NAME], capture_output=True)
     print('QEMU_POWER_BUTTON_TEST_%s' % ('FAIL' if q.FAIL else 'PASS'))
     return 1 if q.FAIL else 0

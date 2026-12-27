@@ -20,3 +20,4 @@
 0021-interconnect-debugfs-replace-writable-string-helper.patch
 0022-drm-dp_mst-ask-a-hub-again-that-did-not-answer.patch
 0023-clk-tps68470-keep-the-I2C-controller-awake.patch
+0024-ASoC-tas2783-ask-for-the-speaker-tuning-of-the-model.patch
