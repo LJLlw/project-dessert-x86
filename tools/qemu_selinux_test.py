@@ -126,6 +126,12 @@ def main():
         if n == 1:
             open(os.path.join(q.W, 'services.txt'), 'w').write(g.sh('service list | sed "s/^[0-9]*.//;s/:.*//" | sort; getprop | grep "init.svc\\." | grep -v pid | sort; pm list packages | sort') + '\n')
         g.screen('end%d' % n)
+        # what is typed in Android must not reach the text console behind it (dessert-pctool console)
+        g.sh("printf '\\033[2J\\033[H' > /dev/tty1")
+        subprocess.run(['docker', 'exec', q.NAME, 'perl', '-e', 'use IO::Socket::UNIX; my $s = IO::Socket::UNIX->new(Peer => "/q/mon.sock") or die; sleep 1; '
+                        'for (1..5) { print $s "sendkey x\\n"; select(undef, undef, undef, 0.3); } sleep 1;'], capture_output=True)
+        c = g.sh('L=$(ls -d /postinstall/dessert/logs/boot-* | sort -t- -k2 -n | tail -1); grep -aho "console: keyboard.*" $L/kmsg.log | tail -1; echo "[$(tr -cd x < /dev/vcs1)]"')
+        ck('typed keys stay out of the text console', 'console: keyboard off, echo off' in c and c.endswith('[]'), c)
         c = g.sh('getprop ro.dessert.legacy_boot_screen; /system/bin/ps -AZ | grep -c "u:r:dessert:s0"')
         ck('the black shutdown screen is on', c.startswith('0'), c)
         g.sh('input keyevent KEYCODE_WAKEUP'); time.sleep(2)   # a sleeping display shows QEMU's own message

@@ -2326,6 +2326,8 @@ on property:sys.dessert_dri_fixed=1
 $DESSERT_GPU_IRQ_LINK
 
 on post-fs-data
+    # Before anything can be typed in Android: the text console stops taking the keys (dessert-pctool console)
+    exec u:r:shell:s0 root root -- /system/bin/sh -c "/postinstall/dessert/installer/bin/dessert-pctool console > /dev/kmsg 2>&1"
 $IDCRC
 $KLRC
 on boot
@@ -3282,8 +3284,51 @@ dessert_webcam_front() {
     log "hook: webcam: $_wf_id ($*) NOT added to Google's table, Android will call it external"
   fi
 }
+# Google's list of video sizes says 1080p for camera 0. With a webcam that has no such picture the HAL refuses the recording and the video
+# is black (ThinkPad X13 Yoga Gen 2, 1280x720; found by R3g1nald_C0pp3r). So 1080p goes when the largest picture of the laptop's own webcams
+# is between 1280x720 and that. A plugged-in webcam does not count, and nothing changes while one of the built-in ones has 1080p.
+# WEBCAM_1080P=1 in dessert.cfg keeps Google's list.
+#
+# Prints "WIDTH HEIGHT" of the largest picture of the built-in webcams, "0 0" without one.
+dessert_webcam_largest() {
+  _wl_sys=${SYSFS:-/sys}; _wl_w=0; _wl_h=0
+  case "$(cat "$_wl_sys/class/dmi/id/chassis_type" 2>/dev/null)" in 8|9|10|11|13|14|30|31|32) _wl_portable=1;; *) _wl_portable=0;; esac
+  for _wl_d in "$_wl_sys"/bus/usb/devices/*; do
+    cat "$_wl_d"/*:*/bInterfaceClass 2>/dev/null | grep -qi '^0e' || continue
+    case "$(cat "$_wl_d/removable" 2>/dev/null)" in
+      fixed) ;;
+      removable) continue;;
+      *) case "$_wl_portable${_wl_d##*/}" in 0*|*.*) continue;; esac;;
+    esac
+    set -- $(dessert_uvc_frames "$_wl_d")
+    [ $(($1 * $2)) -gt $((_wl_w * _wl_h)) ] && { _wl_w=$1; _wl_h=$2; }
+  done
+  echo "$_wl_w $_wl_h"
+}
+dessert_webcam_sizes() { # $1 = what dessert_webcam_pick says
+  _ws_e=${NEWROOT:-/new}/vendor/etc; _ws_t=${TMPDIR:-/tmp}
+  [ "${WEBCAM_1080P:-0}" = 1 ] && { log "hook: webcam: Google's video sizes kept (WEBCAM_1080P=1)"; return 0; }
+  case "$1" in *"camera bridge"*) return 0;; esac
+  set -- $(dessert_webcam_largest)
+  [ "$1" -ge 1280 ] && [ "$2" -ge 720 ] || return 0
+  [ "$1" -ge 1920 ] && [ "$2" -ge 1080 ] && return 0
+  for _ws_f in "$_ws_e"/media_profiles*.xml; do
+    grep -q 'quality="1080p"' "$_ws_f" 2>/dev/null && grep -q 'quality="720p"' "$_ws_f" || continue
+    _ws_c=$_ws_t/webcam_${_ws_f##*/}
+    sed '/<EncoderProfile quality="\(timelapse\)\{0,1\}1080p"/,/<\/EncoderProfile>/d' "$_ws_f" > "$_ws_c" && chmod 0644 "$_ws_c" &&
+      grep -q '</MediaSettings>' "$_ws_c" && dessert_over "$_ws_c" "$_ws_f" "webcam: no 1080p video, its largest picture is $1x$2 (${_ws_f##*/})"
+  done
+  for _ws_f in "$_ws_e"/data/hal_configs/camera_*.xml; do
+    grep -q '<p1080-support>PRESENT<' "$_ws_f" 2>/dev/null || continue
+    _ws_c=$_ws_t/webcam_${_ws_f##*/}
+    sed 's/<p1080-support>PRESENT</<p1080-support>NOT_PRESENT</' "$_ws_f" > "$_ws_c" && chmod 0644 "$_ws_c" &&
+      dessert_over "$_ws_c" "$_ws_f" "webcam: no 1080p video (${_ws_f##*/})"
+  done
+  return 0
+}
 # --- end built-in webcam as front camera ---
 dessert_webcam_front
+dessert_webcam_sizes "$(dessert_webcam_pick /dev/null)"
 # --- camera effects accelerator (tested by tools/test_firmware_lockdown.sh) ---
 # Google's video-call effects (background blur, portrait relight, face retouch: VcEffects) run their LiteRT models on the NPU
 # ("*_litert_accelerator": "Npu"), which only Googlebooks (Intel Meteor Lake and newer, /dev/accel) have; the Latitude 7320's
@@ -3652,12 +3697,18 @@ dessert_suspend_watchdog() {
 log "hook: suspend watchdog: $(dessert_suspend_watchdog /sys/module/pm/parameters/dpm_watchdog_enabled "${SUSPEND_WATCHDOG:-1}")"
 
 # --- deep sleep (tested by tools/test_deep_sleep.sh) ---
-# DEEP_SLEEP=1 in dessert.cfg (default 0): sleep in ACPI S3 ("deep": only the memory stays powered) where the firmware has it, instead of the
+# DEEP_SLEEP in dessert.cfg (default 0): 1 = sleep in ACPI S3 ("deep": only the memory stays powered) where the firmware has it, instead of the
 # kernel's own choice, usually s2idle. It can save battery on a laptop that never reaches the deepest idle state in s2idle, but many recent
 # firmwares no longer test S3 and may not wake. 0 leaves the kernel's choice. $1 = the mode file, $2 = DEEP_SLEEP. Prints the result.
 dessert_deep_sleep() {
   _ds=$(cat "$1" 2>/dev/null)
   [ -n "$_ds" ] || { echo "no sleep modes"; return 0; }
+  # A laptop whose firmware makes S3 the kernel's choice, but does not wake from it properly (ThinkPad X13 Yoga Gen 2: no Bluetooth
+  # afterwards, found by R3g1nald_C0pp3r). s2idle is always there.
+  if [ "$2" = light ]; then
+    echo s2idle > "$1" 2>/dev/null; echo "$(cat "$1" 2>/dev/null) (DEEP_SLEEP=light)"
+    return 0
+  fi
   [ "$2" = 1 ] || { echo "$_ds"; return 0; }
   case " $_ds " in
     *" deep "*|*" [deep] "*) echo deep > "$1" 2>/dev/null; echo "$(cat "$1" 2>/dev/null) (DEEP_SLEEP=1)";;
