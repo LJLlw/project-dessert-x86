@@ -118,8 +118,8 @@ def main():
         c = g.sh('sleep 10; logcat -d -b crash | grep -aE "^.*(>>> .* <<<|Process: )" | sed "s/.*>>> //;s/ <<<.*//;s/.*Process: //;s/,.*//" | sort | uniq -c', 60)
         bad = [x for x in c.split('\n') if x.strip() and not (a.bluetooth and 'com.google.android.bluetooth' in x)]   # no chip here: with --bluetooth it crashes
         ck('nothing crashed%s' % (' (Bluetooth aside)' if a.bluetooth else ''), not bad, bad)
-        c = g.sh('pm list features | grep -c "android.hardware.bluetooth"; service list | grep -c "bluetooth_manager:"; /system/bin/ps -A -o NAME | grep -c "^com.google.android.bluetooth"; dmesg | grep -ac "hook: no Bluetooth chip and"')
-        ck('Bluetooth is %s' % ('there' if a.bluetooth else 'left out: no feature, no service, no app'), (c.split()[0] == '2') if a.bluetooth else c.split() == ['0', '0', '0', '1'], c)
+        c = g.sh('pm list features | grep -c "android.hardware.bluetooth"; service list | grep -c "bluetooth_manager:"; /system/bin/ps -A -o NAME | grep -c "^com.google.android.bluetooth"; dmesg | grep -ac "hook: no Bluetooth chip and"; dumpsys user | grep -c no_bluetooth')
+        ck('Bluetooth is %s' % ('there' if a.bluetooth else 'off: the manager is there, its app is not'), (c.split()[0] == '2') if a.bluetooth else c.split()[:4] == ['2', '1', '0', '1'] and c.split()[4] != '0', c)
         c = g.sh('dmesg | grep -ac "starting service .zygote."; getprop | grep -E "init.svc\\..*restarting"'); ck('Android\'s core started once, nothing restarts', c == '1', c)
         den.write('== start %d\n%s\n' % (n, g.sh('logcat -d -b all | grep -a "avc:.*permissive=0" | sed -E "s/.*denied +(\\{[^}]*\\}).*scontext=u:r:([a-z0-9_]*):.*tcontext=u:[a-z_]*:([a-z0-9_]*):.*tclass=([a-z0-9_]*).*/\\2 \\3 \\4 \\1/" | sort | uniq -c | sort -rn'))); den.flush()
         den.write('refusals dropped by the log limit: %s\n' % g.sh('dmesg | grep -ao "audit_lost=[0-9]*" | tail -1')); den.flush()

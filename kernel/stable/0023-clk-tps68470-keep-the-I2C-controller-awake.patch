@@ -1,0 +1,71 @@
+Subject: [PATCH] clk: tps68470: keep the I2C controller awake
+
+Written for Dessert. An HP Elite x2 1012 G2 froze and restarted (report 60821991, 2026-12-26, kernel #127): "Kernel panic - not syncing:
+hung_task: blocked tasks". ov8858_power_on() prepares the camera clock, tps68470_clk_prepare() writes to the PMIC with the clk core's
+prepare lock held, and i2c_dw_xfer() waits for the I2C controller, which i2c_dw_runtime_suspend() is just suspending: that waits for the
+prepare lock. Every tablet with this camera chip can meet it (Latitude 7320 Detachable, 5290 2-in-1, HP Elite x2).
+
+Hold a runtime PM reference on the controller while the clock exists.
+
+---
+--- a/drivers/clk/clk-tps68470.c
++++ b/drivers/clk/clk-tps68470.c
+@@ -16,11 +16,13 @@
+ 
+ #include <linux/clk-provider.h>
+ #include <linux/clkdev.h>
++#include <linux/i2c.h>
+ #include <linux/kernel.h>
+ #include <linux/mfd/tps68470.h>
+ #include <linux/module.h>
+ #include <linux/platform_device.h>
+ #include <linux/platform_data/tps68470.h>
++#include <linux/pm_runtime.h>
+ #include <linux/regmap.h>
+ 
+ #define TPS68470_CLK_NAME "tps68470-clk"
+@@ -192,6 +194,33 @@
+ 	.set_rate = tps68470_clk_set_rate,
+ };
+ 
++static void tps68470_clk_release_i2c(void *controller)
++{
++	pm_runtime_put(controller);
++}
++
++/*
++ * The clk core calls the ops above with its global prepare lock held, and they
++ * talk to the PMIC over I2C. An I2C controller that is just being runtime
++ * suspended needs the same lock for its own clock, and the transfer waits for
++ * that suspend: a deadlock that takes every other clock user with it. So the
++ * controller stays awake as long as this clock exists. System sleep still
++ * suspends it.
++ */
++static int tps68470_clk_hold_i2c(struct device *dev)
++{
++	struct device *controller = to_i2c_client(dev->parent)->adapter->dev.parent;
++	int ret;
++
++	ret = pm_runtime_resume_and_get(controller);
++	if (ret == -EACCES)	/* no runtime PM, never suspended */
++		return 0;
++	if (ret)
++		return ret;
++
++	return devm_add_action_or_reset(dev, tps68470_clk_release_i2c, controller);
++}
++
+ static int tps68470_clk_probe(struct platform_device *pdev)
+ {
+ 	struct tps68470_clk_platform_data *pdata = pdev->dev.platform_data;
+@@ -214,6 +243,10 @@
+ 	tps68470_clkdata->regmap = dev_get_drvdata(pdev->dev.parent);
+ 	tps68470_clkdata->clkout_hw.init = &tps68470_clk_initdata;
+ 
++	ret = tps68470_clk_hold_i2c(&pdev->dev);
++	if (ret)
++		return dev_err_probe(&pdev->dev, ret, "cannot keep the I2C controller awake\n");
++
+ 	/* Set initial rate */
+ 	tps68470_clk_set_rate(&tps68470_clkdata->clkout_hw, clk_freqs[0].freq, 0);
+ 

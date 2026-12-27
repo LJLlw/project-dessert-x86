@@ -71,7 +71,7 @@ screen. CapivaOS looks only at the ACPI button itself there, so a press that can
 + * After a resume the power button reports KEY_WAKEUP, and Android turns the screen on for it. It used
 + * to do so for every resume, so a wake alarm (a sync, the lock screen's timer) and a suspend that was
 + * aborted lit the screen. It stays quiet now when
-+ *  - the clock alone woke the PC: the RTC's or alarmtimer's wakeup events went up, no other device's;
++ *  - the clock alone woke the PC: only the RTC's or alarmtimer's wakeup events went up, no press;
 + *  - the PC never slept, and neither this button nor another device asked for the abort.
 + * A wake no source recorded still lights the screen, as before.
 + */
@@ -146,7 +146,7 @@ screen. CapivaOS looks only at the ACPI button itself there, so a press that can
 +
 +	acpi_button_count_wakeups(&clock, &other);
 +	if (button->slept) {
-+		if (clock != button->clock_wakeups && other == button->other_wakeups)
++		if (!button->pressed && clock != button->clock_wakeups && other == button->other_wakeups)
 +			why = "only an alarm woke the PC";
 +	} else if (!button->pressed && other == button->other_wakeups) {
 +		why = "the PC did not sleep";

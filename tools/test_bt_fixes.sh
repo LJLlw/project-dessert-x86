@@ -3,6 +3,7 @@
 # here with small stand-ins for the kernel's types, clears only the LE Read Buffer Size v2 bit and only without ISO;
 # the one for CSR clones clears exactly the five commands they never answer, and only for a controller btusb marked as such a clone;
 # the one for the Intel 9560 clears exactly the LL Privacy feature bit, and only for a controller btusb marked (8087:0aaa).
+# a reset from user space waits for the first setup and is dropped when that worked.
 # Needs the dessert-kbuild image and a kernel source volume (DESSERT_KERNEL_VOLUME). Prints BT_FIXES_TEST_PASS.
 set -eu
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
@@ -10,15 +11,16 @@ VOL=${DESSERT_KERNEL_VOLUME:-dessert-ksrc}
 docker run --rm -i -v "$VOL":/build:ro -v "$ROOT":/host:ro dessert-kbuild bash -s <<'EOF'
 set -e
 W=/tmp/k; mkdir -p $W/net/bluetooth $W/drivers/bluetooth $W/include/net/bluetooth; cd $W
-cp /build/src/net/bluetooth/hci_core.c net/bluetooth/; cp /build/src/drivers/bluetooth/btusb.c drivers/bluetooth/
+cp /build/src/net/bluetooth/hci_core.c /build/src/net/bluetooth/hci_sysfs.c net/bluetooth/; cp /build/src/drivers/bluetooth/btusb.c drivers/bluetooth/
 cp /build/src/include/net/bluetooth/hci.h include/net/bluetooth/
 python3 /host/kernel/isa_emu_patch/bt_fixes.py $W
-sha256sum net/bluetooth/hci_core.c drivers/bluetooth/btusb.c include/net/bluetooth/hci.h > 1; python3 /host/kernel/isa_emu_patch/bt_fixes.py $W | grep -c 'already applied' | grep -qx 7; sha256sum -c --quiet 1
+sha256sum net/bluetooth/hci_core.c net/bluetooth/hci_sysfs.c drivers/bluetooth/btusb.c include/net/bluetooth/hci.h > 1; python3 /host/kernel/isa_emu_patch/bt_fixes.py $W | grep -c 'already applied' | grep -qx 8; sha256sum -c --quiet 1
 [ "$(grep -c 'hci_user_channel_no_iso' net/bluetooth/hci_core.c)" = 2 ]
 grep -q 'idVendor) != 0x33fa' drivers/bluetooth/btusb.c
 [ "$(grep -c 'hci_user_channel_csr_clone' net/bluetooth/hci_core.c)" = 2 ]
 grep -A3 'dessert: AX201 without USB persist' drivers/bluetooth/btusb.c | tr -d '\n' | grep -q '0x8087 &&.*0x0026)[[:space:]]*data->udev->persist_enabled = 0;'
 [ "$(grep -c 'hci_user_channel_ll_privacy' net/bluetooth/hci_core.c)" = 2 ]
+[ "$(grep -c 'hci_reset_not_needed(' net/bluetooth/hci_sysfs.c)" = 2 ]
 [ "$(grep -c '^	HCI_QUIRK_BROKEN_LL_PRIVACY,' include/net/bluetooth/hci.h)" = 1 ]
 grep -A3 'dessert: Intel 9560 without LL Privacy' drivers/bluetooth/btusb.c | tr -d '\n' | grep -q '0x8087 &&.*0x0aaa)[[:space:]]*hci_set_quirk(hdev, HCI_QUIRK_BROKEN_LL_PRIVACY);'
 { cat <<'C'
@@ -53,6 +55,21 @@ awk '/^static void hci_user_channel_csr_clone/{on=1} on; on&&/^}/{exit}' net/blu
 awk '/^static void hci_user_channel_ll_privacy/{on=1} on; on&&/^}/{exit}' net/bluetooth/hci_core.c
 cat <<'C'
 static int fails;
+/* the first setup and a reset from user space (hci_sysfs.c). ends: polls until the setup ends; ok: it worked; gone: the device is removed */
+struct sdev { int setup, busy, ends, ok, gone, power_on; };
+#define HCI_SETUP 0
+#define HCI_UNREGISTER 1
+#define hci_dev_test_flag(d, f) ((f) == HCI_SETUP ? (d)->setup : (d)->gone)
+static struct sdev *cur;
+static int work_busy(int *w) { (void)w; return cur->busy; }
+static int msleep_interruptible(int ms) { (void)ms; if (cur->ends && !--cur->ends) { cur->busy = 0; if (cur->ok) cur->setup = 0; } return 0; }
+#define hci_dev sdev
+#define bool int
+#define true 1
+#define false 0
+#include "reset.c"
+#undef hci_dev
+static int rst(int setup, int busy, int ends, int ok, int gone) { struct sdev d = { setup, busy, ends, ok, gone, 0 }; cur = &d; return hci_reset_not_needed(&d); }
 /* returns how the reply changed: 0 = not at all, 1 = only the v2 bit was cleared, -1 = anything else */
 static int run(int iso, int type, u8 ev, unsigned op, unsigned len)
 {
@@ -124,10 +141,17 @@ int main(void)
 	t("LL Privacy filter, ACL data: untouched", priv(1, 2, 0x0e, 0x2003, 0, 0xff, 14), 0);
 	t("LL Privacy filter, shortest reply that has the byte", priv(1, 4, 0x0e, 0x2003, 0, 0xff, 7), 1);
 	t("LL Privacy filter, one byte too short: untouched", priv(1, 4, 0x0e, 0x2003, 0, 0xff, 6), 0);
+	t("reset: a controller in use is reset", rst(0, 0, 0, 0, 0), 0);
+	t("reset: dropped after a setup that worked", rst(1, 1, 70, 1, 0), 1);
+	t("reset: done after a setup that failed", rst(1, 1, 70, 0, 0), 0);
+	t("reset: done when an earlier setup had failed", rst(1, 0, 0, 0, 0), 0);
+	t("reset: done when the setup never ends", rst(1, 1, 0, 0, 0), 0);
+	t("reset: dropped when the device is being removed", rst(1, 1, 0, 0, 1), 1);
 	return fails != 0;
 }
 C
 } > t.c
+awk '/^static bool hci_reset_not_needed/{on=1} on; on&&/^}/{exit}' net/bluetooth/hci_sysfs.c > reset.c
 CC=$(command -v gcc || command -v cc || ls /build/inputs/clang-*/bin/clang | head -1)
 $CC -Wall -o t t.c && ./t
 EOF

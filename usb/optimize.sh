@@ -8,6 +8,8 @@
 #   optimize.sh touchpad      only dessert_touchpad_defaults (dessert.rc, when user 10's storage is unlocked)
 #   optimize.sh battery-apps  only dessert_battery_apps (tests)
 #   optimize.sh appcast       only dessert_appcast (tests)
+#   optimize.sh bluetooth-chip 0|1  only dessert_bluetooth_chip (dessert.rc, as soon as Android starts)
+#   optimize.sh app-images    only dessert_app_images (dessert.rc, at boot_completed)
 
 # --- battery state of Chrome and the Google app (tested by tools/test_battery_apps.sh) ---
 # gbOS86 issue 147: Settings shows both as "Unrestricted" on a fresh install. Neither is on Google's sysconfig power-save
@@ -396,6 +398,56 @@ dessert_talkback() {
     touch "$_tm"
 }
 # --- end setup done and screen reader ---
+
+# --- Bluetooth without a chip (tested by tools/test_no_bluetooth.sh) ---
+# $1 = 0: no chip. Android's restriction "no_bluetooth" for user 0: the Bluetooth manager is there, its app never starts.
+# $1 = 1: takes the restriction back, but only if this script set it (the property), not one of an administrator.
+dessert_bluetooth_chip() {
+    _bo=$(getprop persist.dessert.bluetooth_off)
+    [ "$1" = 0 ] || [ "$_bo" = 1 ] || return 0
+    case "$1" in 0) _bv=1;; *) _bv=0;; esac
+    _bi=0
+    until pm set-user-restriction --user 0 no_bluetooth $_bv > /dev/null 2>&1; do
+        _bi=$((_bi + 1)); [ $_bi -lt 240 ] || { echo "dessert: Bluetooth restriction could not be set to $_bv" > "${KMSG:-/dev/kmsg}"; return 1; }
+        sleep "${BT_WAIT:-0.5}"
+    done
+    setprop persist.dessert.bluetooth_off $_bv
+    echo "dessert: Bluetooth restriction set to $_bv (after $_bi tries)" > "${KMSG:-/dev/kmsg}"
+}
+# --- end Bluetooth without a chip ---
+if [ "$1" = bluetooth-chip ]; then
+    dessert_bluetooth_chip "$2"
+    exit
+fi
+
+# --- damaged app images (tested by tools/test_app_images.sh) ---
+# ART compiles apps to an image on /data. A damaged one crashes the app each time it starts, before any of its code runs, and nothing
+# repairs it (report 89df4209: Contacts storage, 30 times in one start, always in ImageSpace::CreateFromAppImage). Three such crashes in
+# this start: the app's compiled code is thrown away once, it then runs from its APK. Google's nightly job compiles it anew.
+# Reads the crash log on stdin, prints the names of these processes.
+dessert_app_image_crashes() {
+    awk '/ Cmdline: / { p = $0; sub(/.* Cmdline: /, "", p); sub(/[: ].*/, "", p); seen = 0 }
+        /ImageSpace::CreateFromAppImage/ && p != "" && !seen { seen = 1; if (++n[p] == 3) print p }'
+}
+_ad=   # done in this run
+dessert_app_images() {
+    for _ap in $(logcat -d -b crash 2>/dev/null | dessert_app_image_crashes); do
+        case " $_ad " in *" $_ap "*) continue;; esac
+        _ad="$_ad $_ap"
+        # The process of Contacts storage holds several packages and has the name of none.
+        case "$_ap" in android.process.acore) _al="com.android.providers.contacts com.android.providers.userdictionary";; *) _al=$_ap;; esac
+        for _ak in $_al; do
+            _ar=$(cmd package compile --reset "$_ak" 2>&1 | tail -n 1)
+            echo "dessert: $_ak: damaged compiled image, thrown away: $_ar" > "${KMSG:-/dev/kmsg}"
+        done
+    done
+}
+# --- end damaged app images ---
+if [ "$1" = app-images ]; then
+    # soon after the start, and once more for apps that start later
+    for _s in 30 270; do sleep $_s; dessert_app_images; done
+    exit 0
+fi
 if [ "$1" = setup-done ]; then
     dessert_setup_done
     exit 0
