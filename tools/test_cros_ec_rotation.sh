@@ -49,4 +49,19 @@ setup; iio cros-ec-accel cros-ec-lid-angle; DESSERT_SENSOR_HAL_SELECTED=1; desse
 check "HID sensor HAL already selected: untouched" 0 ""
 setup; iio cros-ec-accel cros-ec-lid-angle; rm "$T/dessert/display/dessert-latitude7320-rotation-policy.apk"; dessert_enable_cros_ec_rotation
 check "missing RRO: logged, nothing staged" 0 "auto-rotation unavailable (missing"
+# Latitude 7410 Chromebook (Drallion): Intel's sensor chip reports its sensors a moment after its program was loaded
+naps=0; sleep() { naps=$((naps + 1)); [ $naps != "${after:-0}" ] || iio cros-ec-accel cros-ec-accel cros-ec-lid-angle; }
+ish() { setup; printf 'GOOGLE\n' > "$T/sys/class/dmi/id/sys_vendor"; printf 'Drallion360\n' > "$T/sys/class/dmi/id/product_name"
+  printf '31\n' > "$T/sys/class/dmi/id/chassis_type"; mkdir -p "$T/sys/bus/pci/drivers/intel_ish_ipc/0000:00:13.0"; naps=0; }
+ish; after=3; dessert_enable_cros_ec_rotation
+check "sensors 1.5 s late: waited for" 1 "the Chromebook's sensors are there (look 4)"
+. "$T/dessert/sensor_vendor_overlay.sh"
+if dessert_sensor_hal_device "$T/sys"; then echo "FAIL: the Chromebook got the HID sensor HAL"; fails=$((fails + 1)); else echo "ok: not the HID sensor HAL"; fi
+printf 'LENOVO\n' > "$T/sys/class/dmi/id/sys_vendor"
+if dessert_sensor_hal_device "$T/sys"; then echo "ok: another maker's convertible with that chip still gets it"; else echo "FAIL: the HID sensor HAL was taken from other computers"; fails=$((fails + 1)); fi
+ish; after=0; dessert_enable_cros_ec_rotation
+check "sensors never come: nothing staged, said so" 0 "reports no sensors"
+[ $naps = 10 ] && echo "ok: stops waiting after 5 s" || { echo "FAIL: waited $naps times"; fails=$((fails + 1)); }
+setup; naps=0; dessert_enable_cros_ec_rotation
+[ $naps = 0 ] && echo "ok: other computers do not wait" || { echo "FAIL: waited without the chip"; fails=$((fails + 1)); }
 if [ $fails = 0 ]; then echo "test_cros_ec_rotation: PASS"; else echo "test_cros_ec_rotation: $fails FAILED"; exit 1; fi

@@ -393,6 +393,7 @@ dessert_enable_cros_ec_rotation() {
   [ -f "$G/sensor_vendor_overlay.sh" ] || return 0
   command -v dessert_cros_ec_convertible >/dev/null 2>&1 || . "$G/sensor_vendor_overlay.sh"
   _cer_sys=${SYSFS:-/sys}
+  dessert_cros_ish_wait "$_cer_sys"
   if ! dessert_cros_ec_convertible "$_cer_sys"; then
     [ -n "$DESSERT_CROS_EC_REASON" ] && log "hook: ChromeOS EC auto-rotation not enabled ($DESSERT_CROS_EC_REASON)"
     return 0

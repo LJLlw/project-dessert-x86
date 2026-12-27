@@ -25,12 +25,35 @@ dessert_sensor_hal_device() {
     [ "$(cat "$_shd_n" 2>/dev/null)" = accel_3d ] || continue
     DESSERT_SENSOR_HAL_REASON="chassis_type $_shd_chassis with a HID accelerometer"; return 0
   done
+  # In a Chromebook the Intel sensor chip runs Google's program and its sensors are cros-ec-*: see dessert_cros_ec_convertible.
+  if dessert_cros_ish "$_shd_sys"; then
+    DESSERT_SENSOR_HAL_REASON="Chromebook, its sensors come through the ChromeOS EC driver"; return 1
+  fi
   for _shd_d in "$_shd_sys"/bus/hid/drivers/hid-sensor-hub/*:* "$_shd_sys"/bus/pci/drivers/intel_ish_ipc/0000:*; do
     [ -e "$_shd_d" ] || continue
     DESSERT_SENSOR_HAL_REASON="chassis_type $_shd_chassis with a HID sensor hub"; return 0
   done
   DESSERT_SENSOR_HAL_REASON="chassis_type $_shd_chassis without a HID sensor hub"
   return 1
+}
+
+# Is this a Chromebook with Intel's sensor chip (ISH)? $1 = sysfs.
+dessert_cros_ish() {
+  case "$(cat "${1:-/sys}/class/dmi/id/sys_vendor" 2>/dev/null)" in GOOGLE|Google) ;; *) return 1 ;; esac
+  for _cis_d in "${1:-/sys}"/bus/pci/drivers/intel_ish_ipc/0000:*; do [ -e "$_cis_d" ] && return 0; done
+  return 1
+}
+
+# That chip gets its program from us (firmware/intel/drallion_ish.bin for the Latitude 7410 Chromebook), starts again with it, and only
+# then reports its sensors, each needing one more driver. Waits up to 5 seconds for them; other computers do not wait. $1 = sysfs.
+dessert_cros_ish_wait() {
+  dessert_cros_ish "$1" || return 0
+  for _ciw_n in 1 2 3 4 5 6 7 8 9 10; do
+    if dessert_cros_ec_convertible "$1"; then log "hook: the Chromebook's sensors are there (look $_ciw_n)"; return 0; fi
+    sleep 0.5
+    if command -v dessert_coldplug_pass >/dev/null 2>&1; then dessert_coldplug_pass || :; fi
+  done
+  log "hook: the Chromebook's sensor chip reports no sensors (see ish-loader in the kernel log)"
 }
 
 # A Chromebook convertible whose ChromeOS EC reports its own motion sensors (cros-ec-* IIO devices: IIO_CROS_EC_SENSORS*, kernel
