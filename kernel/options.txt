@@ -97,6 +97,8 @@ m: IOSM !MTK_T7XX MHI_BUS_PCI_GENERIC MHI_WWAN_CTRL MHI_WWAN_MBIM
 ## Bluetooth
 # Google only has it on PCIe
 m: BT_HCIBTUSB BT_INTEL BT_INTEL_PCIE BT_RTL BT_MTK BT_QCA BT_BCM
+# Atheros AR3012 and AR3011 (ASUS TP300LJ, 13d3:3474, report d364adea): a driver of its own puts the firmware on the chip, then btusb takes over
+m: BT_ATH3K
 y: BT_HCIBTUSB_AUTOSUSPEND BT_HCIBTUSB_BCM BT_HCIBTUSB_MTK BT_HCIBTUSB_RTL
 
 ## Sound: HD audio

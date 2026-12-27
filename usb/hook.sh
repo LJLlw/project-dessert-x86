@@ -600,33 +600,36 @@ dessert_user_types_overlay() {
 }
 dessert_user_types_overlay
 
-# Input devices Android should never open (dessert.cfg IGNORE_INPUT_DEVICES="name, name", exact names from
-# /proc/bus/input/devices). A wireless mouse's receiver often has a full keyboard interface ("2.4G Receiver" 3554:fc06
-# on the Latitude 7320 owner's mouse): Gboard then stays in its physical-keyboard mode and shows no on-screen keyboard,
-# whatever show_ime_with_hard_keyboard says (boots 28 and 32, 2026-11-27). Google's /vendor/etc/excluded-input-devices.xml
-# (InputManagerService reads it at start; Google lists "Power Button") gets a copy with the names added, bind-mounted
-# from /dev (initramfs /tmp is gone after switch_root).
+# Which input devices Android leaves alone: a changed copy of Google's /vendor/etc/excluded-input-devices.xml (InputManagerService reads it
+# at start), bind-mounted from /dev (initramfs /tmp is gone after switch_root).
+#   out: "Power Button". Google's laptops have their button on another chip; here it is the ACPI button. Android never saw a press of it, nor the
+#        KEY_WAKEUP it sends after a sleep, so the laptop woke up and went back to sleep with the screen off (Latitude 5420, report 3cda8f87).
+#        Laptops with an Intel HID power button send a press only there, never on both (keys.txt of the 5420, the 7320 and an HP Elite x2).
+#   in:  IGNORE_INPUT_DEVICES="name, name" of dessert.cfg, exact names from /proc/bus/input/devices. A wireless mouse's receiver often has a
+#        full keyboard interface ("2.4G Receiver" 3554:fc06 on the Latitude 7320 owner's mouse): Gboard then stays in its physical-keyboard
+#        mode and shows no on-screen keyboard, whatever show_ime_with_hard_keyboard says (boots 28 and 32, 2026-11-27).
+#        "Power Button" in this list brings Google's behaviour back.
 dessert_ignore_input_devices() {
-  [ -n "${IGNORE_INPUT_DEVICES:-}" ] || return 0
   _ii_dst=${NEWROOT:-/new}/vendor/etc/excluded-input-devices.xml
   _ii_dir=${DESSERT_INPUT_IGNORE_DIR:-/dev/.dessert-input}
   if [ ! -f "$_ii_dst" ] || ! grep -q '</devices>' "$_ii_dst"; then
-    log "hook: IGNORE_INPUT_DEVICES NOT applied (no $_ii_dst with <devices>)"; return 0
+    log "hook: input device list NOT changed (no $_ii_dst with <devices>)"; return 0
   fi
-  mkdir -p "$_ii_dir" || { log "hook: IGNORE_INPUT_DEVICES NOT applied (cannot create $_ii_dir)"; return 0; }
+  mkdir -p "$_ii_dir" || { log "hook: input device list NOT changed (cannot create $_ii_dir)"; return 0; }
   _ii_new=$_ii_dir/excluded-input-devices.xml
   _ii_list=
-  printf '%s\n' "$IGNORE_INPUT_DEVICES" | tr ',' '\n' | sed 's/^[[:space:]]*//; s/[[:space:]]*$//' | grep -v '^$' > "$_ii_dir/names"
+  printf '%s\n' "${IGNORE_INPUT_DEVICES:-}" | tr ',' '\n' | sed 's/^[[:space:]]*//; s/[[:space:]]*$//' | sed '/^$/d' > "$_ii_dir/names"
   while IFS= read -r _ii_n; do
     _ii_list="$_ii_list${_ii_list:+, }\"$(printf '%s' "$_ii_n" | sed 's/"/\\"/g')\""
   done < "$_ii_dir/names"
   sed 's/&/\&amp;/g; s/</\&lt;/g; s/>/\&gt;/g; s/"/\&quot;/g; s/.*/    <device name="&"\/>/' "$_ii_dir/names" > "$_ii_dir/entries"
-  awk -v f="$_ii_dir/entries" '/<\/devices>/ && !done { while ((getline l < f) > 0) print l; done = 1 } { print }' "$_ii_dst" > "$_ii_new"
+  sed 's/<device name="Power Button" *\/>//' "$_ii_dst" > "$_ii_dir/google"
+  awk -v f="$_ii_dir/entries" '/<\/devices>/ && !done { while ((getline l < f) > 0) print l; done = 1 } { print }' "$_ii_dir/google" > "$_ii_new"
   chmod 0644 "$_ii_new"
   if mount --bind "$_ii_new" "$_ii_dst"; then
-    log "hook: input devices ignored by Android: $_ii_list"
+    log "hook: input devices ignored by Android: ${_ii_list:-none}"
   else
-    log "hook: IGNORE_INPUT_DEVICES NOT applied (bind mount failed)"
+    log "hook: input device list NOT changed (bind mount failed)"
   fi
 }
 dessert_ignore_input_devices

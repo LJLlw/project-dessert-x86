@@ -1,0 +1,73 @@
+#!/usr/bin/env python3
+"""qemu_power_button_test.py: the ACPI power button wakes Android's screen, with the whole system in QEMU.
+
+    tools/qemu_power_button_test.py --usb TREE [--google] [--image IMG]
+
+TREE is a complete dessert/ folder (as for qemu_encryption_test.py, which this uses). SELinux blocks (SELINUX_ENFORCE=1). Checks:
+  - Android uses the input device "Power Button" (Google's list says to ignore it, hook.sh dessert_ignore_input_devices);
+  - with the screen off and the PC awake, a press turns the screen on;
+  - with the PC really asleep (s2idle), a press wakes it and turns the screen on: the kernel's KEY_WAKEUP reaches Android.
+--google: IGNORE_INPUT_DEVICES="Power Button", Google's behaviour; then the screen must stay off (the test can tell the two apart).
+Prints QEMU_POWER_BUTTON_TEST_PASS. Needs docker, /dev/kvm and about 6 GB of free memory.
+"""
+import argparse, os, shutil, subprocess, sys, time
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import qemu_boot_test as q, qemu_encryption_test as t
+
+
+def press():
+    subprocess.run(['docker', 'exec', q.NAME, 'perl', '-e',
+                    'use IO::Socket::UNIX; my $s = IO::Socket::UNIX->new(Peer => "/q/mon.sock") or die; sleep 1; print $s "system_powerdown\\n"; sleep 1;'],
+                   check=True, capture_output=True)
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__.split('\n')[0])
+    ap.add_argument('--usb', required=True); ap.add_argument('--google', action='store_true')
+    ap.add_argument('--image'); ap.add_argument('--timeout', type=int, default=600)
+    a = ap.parse_args()
+    q.W = os.path.join(q.ROOT, 'build', 'qemu-power-button' + ('-google' if a.google else '')); q.NAME = 'dessert-qemu-power-button'
+    os.makedirs(q.W, exist_ok=True)
+    os.environ['DESSERT_TEST_CFG'] = 'SELINUX_ENFORCE=1'
+    if a.google:      # the image builder takes no value with a space: the name goes into the tree's own dessert.cfg
+        tree = os.path.join(q.W, 'tree')
+        shutil.rmtree(tree, ignore_errors=True)
+        q.run(['cp', '-a', a.usb, tree])
+        with open(os.path.join(tree, 'dessert.cfg'), 'a') as f:
+            f.write('\nIGNORE_INPUT_DEVICES="Power Button"\n')
+        a.usb = tree
+    img, disk = a.image or t.build(a.usb, True), os.path.join(q.W, 'run.img')
+    subprocess.run(['docker', 'rm', '-f', q.NAME], capture_output=True)
+    q.run(['cp', '--sparse=always', img, disk]); shutil.copy(os.path.join(a.usb, 'out', 'BOOTX64.EFI'), os.path.join(q.W, 'BOOTX64.EFI'))
+    g = t.Guest(disk, 1, a.timeout)
+    q.check('Android starts', g.up)
+    if g.up:
+        time.sleep(30)
+        c = g.sh('/system/bin/getenforce'); q.check('SELinux is Enforcing', c == 'Enforcing', c)
+        c = g.sh('dumpsys input | grep -c ": Power Button$"; dmesg | grep -a "hook: input device" | tail -1')
+        q.check('Android %s the power button' % ('ignores' if a.google else 'uses'), (c[:1] == '0') == a.google, c)
+        state = lambda: g.sh('dumpsys power | grep -m1 -o "mWakefulness=[A-Za-z]*"', 30)
+        print('  before: %s' % state(), flush=True)
+        want = 'stays off' if a.google else 'comes on'
+        for name in ('the PC awake', 'the PC asleep (s2idle)'):
+            g.sh('/system/bin/svc power stayon false; input keyevent KEYCODE_SLEEP')
+            time.sleep(8)
+            c = state(); q.check('%s: the screen is off' % name, c and 'Awake' not in c, c)
+            if 'asleep' in name:
+                n = g.sh('cat /sys/power/suspend_stats/success')
+                g.k += 1
+                g.s.sendall(b'echo s2idle > /sys/power/mem_sleep; echo mem > /sys/power/state\n')      # comes back when the PC wakes
+                time.sleep(10)
+            press()
+            time.sleep(8)
+            c = state(); q.check('%s: after a press the screen %s' % (name, want), ('Awake' in c) != a.google, c)
+            if 'asleep' in name:
+                m = g.sh('cat /sys/power/suspend_stats/success; dmesg | grep -a "screen left off\\|PM: suspend" | tail -4')
+                q.check('the PC really slept', m.split()[:1] != [n] and m[:1].isdigit(), '%s -> %s' % (n, m))
+    subprocess.run(['docker', 'rm', '-f', q.NAME], capture_output=True)
+    print('QEMU_POWER_BUTTON_TEST_%s' % ('FAIL' if q.FAIL else 'PASS'))
+    return 1 if q.FAIL else 0
+
+
+if __name__ == '__main__':
+    sys.exit(main())
