@@ -1,69 +1,48 @@
 #!/bin/sh
-# usb/optimize.sh dessert_appcast (App Cast UI entries: HIDE_APPCAST, DISABLE_PHONEHUB)
-# with stub getprop/pm/am. Prints APPCAST_HIDE_TEST_PASS.
+# usb/optimize.sh appcast: the entries of App Cast and the app of Phone Hub, over several starts with other settings. "pm" here remembers what
+# is switched off, as Android does, so the test looks at what is left in the end.   Prints APPCAST_HIDE_TEST_PASS.
 set -u
-ROOT=$(cd "$(dirname "$0")/.." && pwd)
-T=$(mktemp -d); trap 'rm -rf "$T"' EXIT
-FAILS=0
-ok() { echo "ok - $1"; }
-bad() { echo "FAIL: $1"; FAILS=$((FAILS + 1)); }
-check() { if eval "$2"; then ok "$1"; else bad "$1"; fi; }
-
-mkdir -p "$T/bin"
-cat > "$T/bin/getprop" <<'S'
+cd "$(dirname "$0")/.."
+export T=$(mktemp -d); trap 'rm -rf "$T"' EXIT
+mkdir "$T/bin" "$T/off"
+printf '#!/bin/sh\nsed -n "s/^$1=//p" "$T/props"\n' > "$T/bin/getprop"
+printf '#!/bin/sh\necho "$*" >> "$T/am"\n' > "$T/bin/am"
+cat > "$T/bin/pm" <<'PM'
 #!/bin/sh
-case "$1" in
-  ro.dessert.hide_appcast) cat "$STUB/hide_appcast" 2>/dev/null ;;
-  ro.dessert.disable_phonehub) cat "$STUB/disable_phonehub" 2>/dev/null ;;
-esac
-S
-cat > "$T/bin/pm" <<'S'
-#!/bin/sh
-echo "pm $*" >> "$STUB/calls"
-S
-cat > "$T/bin/am" <<'S'
-#!/bin/sh
-echo "am $*" >> "$STUB/calls"
-S
-chmod +x "$T/bin/"*
-
-run() {
-  : > "$T/calls"
-  STUB=$T PATH=$T/bin:$PATH APPCAST_MARKS="$T/marks" sh "$ROOT/usb/optimize.sh" appcast
+echo "$*" >> "$T/pm"
+[ ! -f "$T/pm-fails" ] || exit 1
+[ "$2" = --user ] || exit 1
+name=$3:$(echo "$4" | sed 's,.*[./],,')
+case $1 in disable | disable-user) : > "$T/off/$name";; enable) rm -f "$T/off/$name";; *) exit 1;; esac
+PM
+chmod +x "$T"/bin/*
+bad=0
+# TEXT PROPERTIES WHAT-IS-OFF [CALLS]: one start, then what must be off, and how often pm may have been called
+start() {
+  : > "$T/pm"; : > "$T/am"
+  echo "$2" | tr ' ' '\n' | sed 's/^./ro.dessert.&/' > "$T/props"
+  PATH="$T/bin:$PATH" APPCAST_MARKS="$T/marks" sh usb/optimize.sh appcast || { echo "FAIL $1: exit status"; bad=1; }
+  off=$(ls "$T/off" | tr '\n' ' ')
+  if [ "$off" = "${3:+$3 }" ] && [ "$(grep -c . "$T/pm")" = "${4:-$(grep -c . "$T/pm")}" ]; then echo "ok   $1"
+  else echo "FAIL $1: off is '$off', pm was called $(grep -c . "$T/pm") times"; bad=1; fi
 }
-
-# 1. Default
-rm -f "$T/hide_appcast" "$T/disable_phonehub"
-run
-check "default: hides all 3 App Cast activities for user 10" "grep -qx 'pm disable --user 10 com.google.ambient.streaming/.multidevicesync.appcast.receiver.launcher.RemoteAppsLauncherActivity' '$T/calls' && grep -qx 'pm disable --user 10 com.google.ambient.streaming/.multidevicesync.appcast.receiver.launcher.AppCastTrampolineActivity' '$T/calls' && grep -qx 'pm disable --user 10 com.google.ambient.streaming/.multidevicesync.appcast.receiver.RemoteAppListActivity' '$T/calls'"
-check "default: keeps com.google.ambient.streaming package enabled" "! grep -q 'pm disable-user.*com.google.ambient.streaming' '$T/calls'"
-
-check "the ASUS apps are left to hook.sh (ASUS_APPS)" "! grep -q 'com.asus' '$T/calls'"
-
-# 2. HIDE_APPCAST=0 keeps App Cast UI entries
-echo 0 > "$T/hide_appcast"
-run
-check "HIDE_APPCAST=0: does not disable App Cast activities" "! grep -q 'disable.*com.google.ambient.streaming' '$T/calls'"
-check "HIDE_APPCAST=0 after a hidden boot: enables the 3 activities again" "[ \$(grep -c '^pm enable --user 10 com.google.ambient.streaming/' '$T/calls') = 3 ]"
-run
-check "HIDE_APPCAST=0, next boot: nothing left to undo" "! grep -q 'com.google.ambient.streaming' '$T/calls'"
-
-# 3. DISABLE_PHONEHUB=1 disables com.google.ambient.streaming completely
-rm -f "$T/hide_appcast"
-echo 1 > "$T/disable_phonehub"
-run
-check "DISABLE_PHONEHUB=1: force-stops and disables com.google.ambient.streaming for user 0 and 10" "grep -qx 'am force-stop com.google.ambient.streaming' '$T/calls' && grep -qx 'pm disable-user --user 0 com.google.ambient.streaming' '$T/calls' && grep -qx 'pm disable-user --user 10 com.google.ambient.streaming' '$T/calls'"
-check "DISABLE_PHONEHUB=1: skips individual component disable" "! grep -q '^pm disable --user 10 ' '$T/calls'"
-rm -f "$T/disable_phonehub"
-run
-check "DISABLE_PHONEHUB back to 0: enables the package for user 0 and 10" "grep -qx 'pm enable --user 0 com.google.ambient.streaming' '$T/calls' && grep -qx 'pm enable --user 10 com.google.ambient.streaming' '$T/calls'"
-run
-check "DISABLE_PHONEHUB=0, next boot: the package is left alone" "! grep -Eq '^pm (enable|disable-user) .*com.google.ambient.streaming\$' '$T/calls'"
-
-# 4. Static wiring checks
-check "optimize.sh invokes dessert_appcast at boot" "grep -qx 'dessert_appcast' '$ROOT/usb/optimize.sh'"
-check "hook.sh passes ro.dessert.hide_appcast=0 and ro.dessert.disable_phonehub=1" "grep -q 'ro.dessert.hide_appcast=0' '$ROOT/usb/hook.sh' && grep -q 'ro.dessert.disable_phonehub=1' '$ROOT/usb/hook.sh'"
-check "dessert.cfg documents HIDE_APPCAST=1 and DISABLE_PHONEHUB=0" "grep -q '^#HIDE_APPCAST=1' '$ROOT/usb/dessert.cfg' && grep -q '^#DISABLE_PHONEHUB=0' '$ROOT/usb/dessert.cfg'"
-
-[ "$FAILS" = 0 ] && { echo APPCAST_HIDE_TEST_PASS; exit 0; }
-echo "$FAILS FAILED"; exit 1
+CAST="10:AppCastTrampolineActivity 10:RemoteAppListActivity 10:RemoteAppsLauncherActivity"
+start "shown, on a fresh system: nothing to do" "hide_appcast=0" "" 0
+start "without a setting the three entries go, the app stays" "" "$CAST" 3
+start "shown again" "hide_appcast=0" "" 3
+start "and then left alone" "hide_appcast=0" "" 0
+start "hidden once more" "hide_appcast=1" "$CAST"
+start "Phone Hub off: the app is off for both users" "disable_phonehub=1" "0:streaming $(echo "$CAST" | sed 's/$/ 10:streaming/')"
+grep -qx "force-stop com.google.ambient.streaming" "$T/am" && echo "ok   and it is stopped" || { echo "FAIL the app is not stopped"; bad=1; }
+: > "$T/pm-fails"
+start "Phone Hub on again, but Android refuses" "" "0:streaming $(echo "$CAST" | sed 's/$/ 10:streaming/')"
+rm "$T/pm-fails"
+start "so the next start tries it again" "" "$CAST"
+start "and the one after does not" "" "$CAST" 3
+start "everything on" "hide_appcast=0 disable_phonehub=0" ""
+grep -q 'com.google.ambient.streaming/.multidevicesync.appcast.receiver.launcher.RemoteAppsLauncherActivity$' "$T/pm" || { echo "FAIL not the full name of an entry"; bad=1; }
+for name in HIDE_APPCAST=1 DISABLE_PHONEHUB=0; do grep -qx "#$name" usb/dessert.cfg || { echo "FAIL dessert.cfg has no #$name"; bad=1; }; done
+[ "$(grep -c '"ro.dessert.hide_appcast=0"\|"ro.dessert.disable_phonehub=1"' usb/hook.sh)" = 2 ] || { echo "FAIL hook.sh does not pass them on"; bad=1; }
+grep -qx dessert_appcast usb/optimize.sh || { echo 'FAIL optimize.sh does not do it at the start'; bad=1; }
+[ $bad = 0 ] && echo APPCAST_HIDE_TEST_PASS
+exit $bad

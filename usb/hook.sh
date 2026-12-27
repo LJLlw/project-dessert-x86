@@ -7,15 +7,15 @@
 # and whose place in it moved: Android 17's second zygote (zygote_next) compares its open files before each new process, and refused.
 # No Chrome tab and no web view opened, then everything hung (2026-11-16; found by itakosu55). Repaired here for old kernels: the new one is
 # made beside it and moved over, so there is always something there.
-if [ ! -c /dev/null ]; then
+dessert_null_device() {
+  [ -c /dev/null ] && return
   rm -f /dev/.dessert-null
-  if mknod -m 666 /dev/.dessert-null c 1 3 && mv -f /dev/.dessert-null /dev/null && [ -c /dev/null ]; then
-    log "hook: /dev/null was a regular file (stage0 bug), recreated as the character device"
-  else
-    rm -f /dev/.dessert-null
-    log "hook: /dev/null is not a character device and could not be recreated"
-  fi
-fi
+  mknod -m 666 /dev/.dessert-null c 1 3 && mv -f /dev/.dessert-null /dev/null
+  if [ -c /dev/null ]; then log "hook: /dev/null was an ordinary file, now it is the device"; return; fi
+  rm -f /dev/.dessert-null
+  log "hook: /dev/null is not the device, and making it failed"
+}
+dessert_null_device
 
 # --- helpers for Google's files ---
 # Each says in the log whether it worked, with WHAT; a file that this Google build does not have is no error.

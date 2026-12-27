@@ -86,15 +86,15 @@ before=$(sed '/^mknod .*\/dev\/null c 1 3/,$d' usb/stage0_init.sh | sed '/^ *#/d
 check "stage0_init.sh makes it a device" grep -q '^mknod .*-m 666 /dev/null c 1 3' usb/stage0_init.sh
 check "stage0_init.sh: nothing uses it before that" test "$(echo "$before" | grep -c '> */dev/\|/dev/null')" = 0
 # hook.sh puts it right for kernels whose stage0 did it wrong, before anything else.
-check "hook.sh: that is its first command" test "$(sed '/^ *#/d; /^ *$/d' usb/hook.sh | head -n 1)" = 'if [ ! -c /dev/null ]; then'
-sed -n '/^if \[ ! -c \/dev\/null \]; then$/,/^fi$/p' usb/hook.sh | sed "s,/dev/,$T/dev/,g" > "$T/repair.sh"
+check "hook.sh: the repair comes before everything else" test "$(sed '/^ *#/d; /^ *$/d' usb/hook.sh | head -n 1)" = 'dessert_null_device() {'
+sed -n '/^dessert_null_device() {$/,/^dessert_null_device$/p' usb/hook.sh | sed "s,/dev/,$T/dev/,g" > "$T/repair.sh"
 mkdir "$T/dev"; echo file > "$T/dev/null"
 (log() { echo "$*" >> "$T/repair.log"; }; . "$T/repair.sh") 2>/dev/null
 if [ "$(id -u)" = 0 ]; then
   check "hook.sh: the file is replaced by the device" test -c "$T/dev/null"
 else      # only root can make a device
   check "hook.sh: it could not be made: the file stays, nothing is left over" test -f "$T/dev/null" -a ! -e "$T/dev/.dessert-null"
-  check "hook.sh: ... and the log says so" grep -q 'could not be recreated' "$T/repair.log"
+  check "hook.sh: ... and the log says so" grep -q 'is not the device, and making it failed' "$T/repair.log"
 fi
 
 echo "$failed failed"

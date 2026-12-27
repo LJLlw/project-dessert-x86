@@ -24,21 +24,22 @@ from it. With `--google` it uses Google's file and must end in the crash above.
 
 ## Your own Berberis (optional)
 
-The Android 17 emulator image (`x86_64-37.0_r08.zip`) has a matched copy, which fixed ARM64 game crashes on an ASUS ExpertBook P1403CVA
-(gbOS86 PR #172) and fixed Settings search (`SettingsIntelligence`) and ARM64 apps on AMD Ryzen hardware. The files are Google's: they are not
-in this repo, in the images or in updates, and must not be added to them. Anyone who has them can put `berberis17.tar.gz` into the `dessert/`
-folder of the stick; a live start uses it at once, an install or Update copies it along. It is used only while Berberis is the translator (on
-Intel: `NATIVE_BRIDGE=ndk`).
+Google's emulator for Android 17 (`x86_64-37.0_r08.zip`) has a Berberis whose files do fit together. With it ARM64 games stopped crashing on an
+ASUS ExpertBook P1403CVA (gbOS86 PR #172), and Settings search and ARM64 apps worked on AMD Ryzen. Since we have the table above, you normally do
+not need it.
 
-To build `berberis17.tar.gz` locally on macOS, Linux, or Windows (pure Python 3.8+, no Docker or root needed):
+The files belong to Google, so they are never in this repository, in an image or in an update. You can pack them for your own computer, on Linux,
+macOS or Windows, with Python 3.8 or newer:
 
 ```sh
-python3 tools/make_berberis17.py --download
-# or from a local emulator zip / system.img:
-python3 tools/make_berberis17.py --input path/to/x86_64-37.0_r08.zip
+python3 tools/make_berberis17.py --download                           # more than 1 GB, from Google
+python3 tools/make_berberis17.py --input x86_64-37.0_r08.zip          # if you have it already
 ```
 
-Expected archive layout:
+Put the `berberis17.tar.gz` that it writes into the `dessert/` folder of the stick. A live start uses it at once; installing or updating takes it
+along. It only counts while Berberis is the translator: on Intel that needs `NATIVE_BRIDGE=ndk`.
+
+What is in it:
 
 ```
 lib64/libndk_translation.so
@@ -53,4 +54,4 @@ etc/cpuinfo.arm64.txt                                   (its first CPU is repeat
 nothing: if a file is missing or a mount fails, the image's Berberis stays. The log says which: `hook: native bridge: Berberis from
 dessert/berberis17.tar.gz ... in place` or `... NOT used (reason)`. To go back, delete the file. It needs up to 768 MB of memory while Android runs.
 
-Tests: `tools/test_native_bridge.sh` (a made-up bundle; not Google's files) and `python3 tools/test_make_berberis17.py` (synthetic ext4 image).
+Tests: `tools/test_native_bridge.sh` and `tools/test_make_berberis17.sh`, both with made-up files.

@@ -138,15 +138,13 @@ printf '%s\n' "$RC" | grep -q '^service dessert_fp /postinstall/dessert/dessert_
   printf '%s\n' "$RC" | grep -q 'exact USB sensor 27c6:6f94' \
   && ok "Goodix 27c6:6f94 (MagicBook 14 2026) selects the same HAL" || bad "Goodix 6f94 selection"
 
-printf '2808\n' > "$W/usb/1-1/idVendor"
-printf 'a99a\n' > "$W/usb/1-1/idProduct"
-printf '%s\n' "$(run_service 1)" | grep -q 'service dessert_fp /postinstall/dessert/dessert_fp' \
-  && ok "FocalTech 2808:a99a starts HAL" || bad "FocalTech service selection"
-printf '6553\n' > "$W/usb/1-1/idProduct"
-printf '%s\n' "$(run_service 1)" | grep -q 'service dessert_fp /postinstall/dessert/dessert_fp' \
-  && ok "FocalTech 2808:6553 (Galaxy Book4) starts HAL" || bad "FocalTech 6553 service selection"
-printf 'a999\n' > "$W/usb/1-1/idProduct"
-[ -z "$(run_service 1)" ] && ok "unmatched FocalTech product does not start HAL" || bad "FocalTech USB product scoping"
+# FocalTech: PRODUCT, and whether the service is made
+echo 2808 > "$W/usb/1-1/idVendor"
+for reader in a99a:yes 6553:yes a999:no; do
+  echo ${reader%:*} > "$W/usb/1-1/idProduct"
+  case $(run_service 1) in *"service dessert_fp /postinstall/dessert/dessert_fp"*) made=yes;; "") made=no;; *) made=other;; esac
+  [ $made = ${reader#*:} ] && ok "FocalTech 2808:$reader" || bad "FocalTech 2808:$reader, but it is $made"
+done
 
 # Validity 9x (ThinkPad T470 138a:0097): the main HAL, with the DMI key material in a file only uid 1000 reads
 mkdir -p "$W/dmi" "$W/dev"; printf '20HD000000\n' > "$W/dmi/product_name"; printf 'PF0TEST1\n' > "$W/dmi/product_serial"
