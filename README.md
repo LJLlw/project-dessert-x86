@@ -159,7 +159,7 @@ on others). Choose the USB stick (UEFI). The Project Dessert menu offers:
 | 🟡 | More fingerprint readers | Goodix 27c6:6f94 and 27c6:533c, FocalTech 2808:a99a and 2808:6553 (Galaxy Book4), Synaptics Prometheus 06cb:00c4, Validity 138a:0097 family (ThinkPad T470/T480 era) and HP's 138a:0092 (saves a finger on an Elite x2 1012 G2; unlocking not confirmed yet), Broadcom ControlVault 3 0a5c:5843 (Latitude 5420: stores fingers and unlocks, one report so far) |
 | ✅ | Front and rear cameras | Latitude 7320 Detachable, through Intel's camera HAL. USB webcams everywhere, the laptop's own one as front camera |
 | 🟡 | Microsoft Surface | Touchscreen and pen on Pro 8/9, battery health on Pro 7+ and Laptop 3+, Pro 4 Wi-Fi. Surface Laptop 7 partly works |
-| 🟡 | Chromebooks (MrChromebox) | Keyboard backlight, tablet-mode switch, auto-rotation on convertibles (kernel #90) |
+| 🟡 | Chromebooks (MrChromebox) | Keyboard backlight, tablet-mode switch, auto-rotation on convertibles (kernel #90); the Latitude 7410 Chromebook's motion sensors, not tested on one yet |
 | ✅ | Root for apps (KernelSU) | Granted per app in the KernelSU manager |
 | 🟡 | Screen reader from the first screen | TalkBack works in Android; the spoken boot menu and installer are built in, not yet confirmed on hardware |
 | 🟡 | Private Space and app cloning | Android's second-profile features, switched on |
