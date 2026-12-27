@@ -25,33 +25,10 @@ Chrome's GPU process started again and again.
 That these things are needed was found by belgianwaves (Haswell) and alesimula (Broadwell). Compared with the driver before in
 tools/vulkan-test/run_hasvk.py, on simulated chips; not yet run on a real one.
 """
-import re
-import sys
+from mesa_edit import change, function
 
 HASVK = 'src/intel/vulkan_hasvk/'
 SHARED = 'src/vulkan/runtime/vk_android.c'
-
-
-def change(path, *changes):
-    """changes: (what is there, what comes in its place). Each must be there exactly once."""
-    text = open(path).read()
-    for old, new in changes:
-        if text.count(old) != 1:
-            sys.exit(f'{path}: found {text.count(old)} times instead of once: {old!r}')
-        text = text.replace(old, new)
-    open(path, 'w').write(text)
-    print('patched:', path)
-
-
-def function(path, name, new=''):
-    """put new in the place of a whole function"""
-    text = open(path).read()
-    found = list(re.finditer(r'^[\w ]+\n' + name + r'\([^;]*?^}\n', text, re.M | re.S)) or \
-        list(re.finditer(r'^[\w ]+\n' + name + r'\(.*?^}\n', text, re.M | re.S))
-    if len(found) != 1:
-        sys.exit(f'{path}: found {name} {len(found)} times instead of once')
-    open(path, 'w').write(text[:found[0].start()] + new.lstrip('\n') + text[found[0].end():])
-    print('patched:', path, name)
 
 
 # --- What Mesa's shared code knows of the allocator's formats

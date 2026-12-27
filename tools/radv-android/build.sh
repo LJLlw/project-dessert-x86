@@ -55,7 +55,7 @@ if [ "$VK" = intel_hasvk ]; then
   CLC="-Dmesa-clc=system -Dprecomp-compiler=system"
   python3 /tools/radv-android/patch_mesa_hasvk.py
 else
-  python3 /tools/radv-android/patch_mesa.py $VK
+  python3 /tools/radv-android/patch_mesa.py
 fi
 
 get_android_headers
