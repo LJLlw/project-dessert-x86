@@ -1,463 +1,305 @@
 #!/usr/bin/env python3
-"""Build berberis17.tar.gz from Google's public Android 17 emulator image.
+"""make_berberis17.py: pack your own berberis17.tar.gz from Google's Android 17 emulator (what it is for: docs/arm-translation.md).
 
-Pure Python 3.8+ (stdlib only): works on macOS, Linux, and Windows with no
-Docker and no root privileges. The output bundle matches the layout expected by
-dessert_berberis_stage() in usb/hook.sh (docs/arm-translation.md).
+  make_berberis17.py --download              fetch the emulator's system image from Google (more than 1 GB), then pack
+  make_berberis17.py --input FILE            FILE: that .zip, its system.img, or an ext4 image of the system partition
+  make_berberis17.py --dry-run               only say what would be read and packed
 
-  python3 tools/make_berberis17.py --download
-  python3 tools/make_berberis17.py --input path/to/x86_64-37.0_r08.zip
-  python3 tools/make_berberis17.py --input path/to/system.img --output berberis17.tar.gz
-  python3 tools/make_berberis17.py --dry-run
+Needs nothing but Python 3.8. The files are Google's: the archive is for your own computer, not for passing on.
 """
 import argparse
+import gzip
 import hashlib
 import io
 import os
-import stat
+import shutil
 import struct
 import sys
 import tarfile
 import tempfile
 import urllib.request
 import zipfile
+from collections import namedtuple
 
-HERE = os.path.dirname(os.path.abspath(__file__))
-if HERE not in sys.path:
-    sys.path.insert(0, HERE)
-
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import android_image  # noqa: E402
 
-DEFAULT_URL = 'https://dl.google.com/android/repository/sys-img/google_apis/x86_64-37.0_r08.zip'
-DEFAULT_OUTPUT = 'berberis17.tar.gz'
+EMULATOR = 'https://dl.google.com/android/repository/sys-img/google_apis/x86_64-37.0_r08.zip'
+PC, ARM = 62, 183           # the processor an ELF file is for (e_machine)
+FOLDER, FILE = 0x4000, 0x8000
 
-ELF_MAGIC = b'\x7fELF'
-ELFCLASS64 = 2
-ELF_X86_64 = 62
-ELF_AARCH64 = 183
-
-REQUIRED_SINGLE = [
-    ('system/lib64/libndk_translation.so', 'lib64/libndk_translation.so', 0o644, ELF_X86_64),
-    ('system/lib64/libberberis_exec_region.so', 'lib64/libberberis_exec_region.so', 0o644, ELF_X86_64),
-    ('system/bin/arm64/app_process64', 'bin_arm64/app_process64', 0o755, ELF_AARCH64),
-    ('system/bin/arm64/linker64', 'bin_arm64/linker64', 0o755, ELF_AARCH64),
-    ('system/bin/ndk_translation_program_runner_binfmt_misc_arm64',
-     'bin/ndk_translation_program_runner_binfmt_misc_arm64', 0o755, ELF_X86_64),
+# What goes in: name in the archive, places in Google's system where it may be, processor (None: a text), may be started.
+# usb/hook.sh (dessert_berberis_stage) unpacks it and refuses an archive with a gap.
+Item = namedtuple('Item', 'name places cpu program')
+RUNNER = 'ndk_translation_program_runner_binfmt_misc_arm64'
+ITEMS = [
+    Item('lib64/libndk_translation.so', ['system/lib64/libndk_translation.so'], PC, False),
+    Item('lib64/libberberis_exec_region.so', ['system/lib64/libberberis_exec_region.so'], PC, False),
+    Item('bin/' + RUNNER, ['system/bin/' + RUNNER], PC, True),
+    Item('bin_arm64/app_process64', ['system/bin/arm64/app_process64'], ARM, True),
+    Item('bin_arm64/linker64', ['system/bin/arm64/linker64'], ARM, True),
+    Item('etc/cpuinfo.arm64.txt', ['system/etc/berberis/cpuinfo.arm64.txt', 'system/etc/cpuinfo.arm64.txt'], None, False),
 ]
+# and every ARM library of this folder; without these two nothing starts
+LIBRARIES = ['system/lib64/arm64', 'system/lib64/berberis/arm64']
+NEEDED = ['libc.so', 'libnative_bridge_vdso.so']
 
-CPUINFO_CANDIDATES = (
-    'system/etc/berberis/cpuinfo.arm64.txt',
-    'system/etc/cpuinfo.arm64.txt',
-)
 
-ARM64_LIB_DIR_CANDIDATES = (
-    'system/lib64/arm64',
-    'system/lib64/berberis/arm64',
-)
+class Problem(Exception):
+    pass
 
-REQUIRED_ARM64_LIBS = ('libc.so', 'libnative_bridge_vdso.so')
+
+class Pieces:
+    """A partition that lies in the file `f` in pieces (android_image.Extent), read as if it were in one."""
+
+    def __init__(self, f, extents):
+        self.f, self.extents = f, extents
+
+    def read(self, at, size):
+        out = b''
+        for piece in self.extents:
+            if at < piece.size and size:
+                part = min(size, piece.size - at)
+                if piece.offset is None:
+                    out += bytes(part)
+                else:
+                    self.f.seek(piece.offset + at)
+                    out += self.f.read(part)
+                size -= part
+                at = piece.size
+            at -= piece.size
+        if size:
+            raise Problem('the image ends too early')
+        return out
 
 
 class Ext4:
-    """Minimal read-only ext2/ext3/ext4 reader (32/64-bit descriptors, extents, indirect blocks)."""
+    """Reads files and folders of an ext2, ext3 or ext4 volume. Layout: Documentation/filesystems/ext4 in the Linux kernel."""
+    Node = namedtuple('Node', 'kind size flags map')
+    EXTENTS, INLINE = 0x80000, 0x10000000
 
-    def __init__(self, path):
-        self.f = open(path, 'rb')
-        try:
-            self.f.seek(1024)
-            sb = self.f.read(1024)
-            if len(sb) < 0x100:
-                raise ValueError(f'Not an ext4 image (too small): {path}')
-            magic = struct.unpack_from('<H', sb, 0x38)[0]
-            if magic != 0xEF53:
-                raise ValueError(f'Not an ext2/3/4 filesystem (magic {magic:#x}): {path}')
-            self.block_size = 1024 << struct.unpack_from('<I', sb, 0x18)[0]
-            self.inodes_per_group = struct.unpack_from('<I', sb, 0x28)[0]
-            self.inode_size = struct.unpack_from('<H', sb, 0x58)[0]
-            if self.inode_size < 128:
-                self.inode_size = 128
-            feature_incompat = struct.unpack_from('<I', sb, 0x60)[0]
-            self.is_64bit = bool(feature_incompat & 0x80)
-            desc_size = struct.unpack_from('<H', sb, 0xFE)[0] if self.is_64bit else 32
-            self.desc_size = max(32, desc_size)
-            self.bgdt_offset = self.block_size if self.block_size > 1024 else 2048
-        except Exception:
-            self.f.close()
-            raise
+    def __init__(self, volume):
+        self.volume = volume
+        head = volume.read(1024, 1024)
+        number = lambda form, at: struct.unpack_from('<' + form, head, at)[0]
+        if number('H', 56) != 0xEF53:
+            raise Problem('the system partition is not ext4')
+        self.block = 1024 << number('I', 24)
+        self.per_group = number('I', 40)
+        self.node_size = number('H', 88) if number('I', 76) else 128        # fixed in the first revision
+        self.wide = number('I', 96) & 0x80 and number('H', 254) >= 64       # 64-bit block numbers
+        self.group_size = number('H', 254) if number('I', 96) & 0x80 else 32
+        self.groups = (number('I', 20) + 1) * self.block                    # right behind the superblock's own block
 
-    def close(self):
-        if self.f and not self.f.closed:
-            self.f.close()
+    def node(self, number):
+        group, place = divmod(number - 1, self.per_group)
+        entry = self.volume.read(self.groups + group * self.group_size, self.group_size)
+        table = struct.unpack_from('<I', entry, 8)[0]
+        if self.wide:
+            table += struct.unpack_from('<I', entry, 40)[0] << 32
+        raw = self.volume.read(table * self.block + place * self.node_size, 128)
+        mode, _, low = struct.unpack_from('<HHI', raw)
+        kind = mode & 0xF000
+        high = struct.unpack_from('<I', raw, 108)[0] if kind == FILE else 0
+        return self.Node(kind, low + (high << 32), struct.unpack_from('<I', raw, 32)[0], raw[40:100])
 
-    def __enter__(self):
-        return self
-
-    def __exit__(self, *_exc):
-        self.close()
-
-    def read_block(self, blk):
-        self.f.seek(blk * self.block_size)
-        return self.f.read(self.block_size)
-
-    def read_inode(self, ino):
-        group = (ino - 1) // self.inodes_per_group
-        idx = (ino - 1) % self.inodes_per_group
-        self.f.seek(self.bgdt_offset + group * self.desc_size)
-        d = self.f.read(self.desc_size)
-        tbl = struct.unpack_from('<I', d, 8)[0]
-        if self.is_64bit and self.desc_size >= 64:
-            tbl |= struct.unpack_from('<I', d, 40)[0] << 32
-        self.f.seek(tbl * self.block_size + idx * self.inode_size)
-        raw = self.f.read(self.inode_size)
-        mode = struct.unpack_from('<H', raw, 0x00)[0]
-        size = struct.unpack_from('<I', raw, 0x04)[0]
-        if stat.S_ISREG(mode):
-            size |= struct.unpack_from('<I', raw, 0x6C)[0] << 32
-        flags = struct.unpack_from('<I', raw, 0x20)[0]
-        return {
-            'ino': ino,
-            'mode': mode,
-            'size': size,
-            'flags': flags,
-            'block': raw[0x28:0x28 + 60],
-        }
-
-    def _walk_extents(self, buf):
-        magic, entries, _max, depth = struct.unpack_from('<HHHH', buf, 0)
+    def _runs(self, tree):
+        """(first block in the file, blocks, first block on the volume) of an extent tree; what is not named reads as zeros."""
+        magic, count, _, depth = struct.unpack_from('<4H', tree)
         if magic != 0xF30A:
-            raise ValueError(f'Bad ext4 extent magic: {magic:#x}')
-        out = []
-        if depth == 0:
-            for i in range(entries):
-                ee_block, ee_len, ee_start_hi, ee_start_lo = struct.unpack_from('<IHHI', buf, 12 + i * 12)
-                uninit = ee_len > 32768
-                if uninit:
-                    ee_len -= 32768
-                phys = ee_start_lo | (ee_start_hi << 32)
-                out.append((ee_block, ee_len, 0 if uninit else phys))
-        else:
-            for i in range(entries):
-                _ei_block, ei_leaf_lo, ei_leaf_hi = struct.unpack_from('<IIH', buf, 12 + i * 12)
-                leaf = ei_leaf_lo | (ei_leaf_hi << 32)
-                out.extend(self._walk_extents(self.read_block(leaf)))
-        return out
+            raise Problem('damaged file system (extent tree)')
+        for at in range(12, 12 + 12 * count, 12):
+            if depth:
+                _, low, high = struct.unpack_from('<IIH', tree, at)
+                yield from self._runs(self.volume.read((low + (high << 32)) * self.block, self.block))
+            else:
+                first, blocks, high, low = struct.unpack_from('<IHHI', tree, at)
+                if blocks <= 32768:         # more: set aside, but never written
+                    yield first, blocks, low + (high << 32)
 
-    def read_data(self, inode):
-        size = inode['size']
-        if stat.S_ISLNK(inode['mode']) and size <= 60 and not (inode['flags'] & 0x80000):
-            return inode['block'][:size]
-        bs = self.block_size
-        if inode['flags'] & 0x80000:
-            buf = bytearray(size)
-            for log_blk, length, phys in self._walk_extents(inode['block']):
-                if phys == 0:
-                    continue
-                dst = log_blk * bs
-                if dst >= size:
-                    continue
-                nbytes = min(length * bs, size - dst)
-                self.f.seek(phys * bs)
-                buf[dst:dst + nbytes] = self.f.read(nbytes)
-            return bytes(buf)
+    def _old_runs(self, table):
+        """The same for the older block table: 12 blocks, then tables of blocks, one, two and three deep."""
+        span = self.block // 4
 
-        ptrs = struct.unpack_from('<15I', inode['block'], 0)
-        out = bytearray()
+        def walk(block, depth, first):
+            if not block:
+                return
+            if not depth:
+                yield first, 1, block
+                return
+            for i, below in enumerate(struct.unpack('<%dI' % span, self.volume.read(block * self.block, self.block))):
+                yield from walk(below, depth - 1, first + i * span ** (depth - 1))
 
-        def read_blocks(blk_list):
-            for b in blk_list:
-                if len(out) >= size:
-                    return
-                if b == 0:
-                    out.extend(b'\x00' * bs)
-                else:
-                    out.extend(self.read_block(b))
+        first = 0
+        for i, block in enumerate(struct.unpack('<15I', table)):
+            depth = max(0, i - 11)
+            yield from walk(block, depth, first)
+            first += span ** depth
 
-        read_blocks(ptrs[:12])
-        if len(out) < size and ptrs[12]:
-            ind = struct.unpack(f'<{bs // 4}I', self.read_block(ptrs[12]))
-            read_blocks(ind)
-        if len(out) < size and ptrs[13]:
-            dind = struct.unpack(f'<{bs // 4}I', self.read_block(ptrs[13]))
-            for b in dind:
-                if len(out) >= size:
-                    break
-                if b == 0:
-                    out.extend(b'\x00' * bs * (bs // 4))
-                else:
-                    ind = struct.unpack(f'<{bs // 4}I', self.read_block(b))
-                    read_blocks(ind)
-        return bytes(out[:size])
+    def content(self, node):
+        if node.flags & self.INLINE:
+            raise Problem('files inside inodes (inline_data) are not supported')
+        data = bytearray(node.size)
+        for first, blocks, block in (self._runs if node.flags & self.EXTENTS else self._old_runs)(node.map):
+            at = first * self.block
+            size = min(blocks * self.block, node.size - at)
+            if size > 0:
+                data[at:at + size] = self.volume.read(block * self.block, size)
+        return bytes(data)
 
-    def listdir(self, inode):
-        data = self.read_data(inode)
-        pos = 0
-        entries = []
-        while pos + 8 <= len(data):
-            ino, rec_len, name_len, ftype = struct.unpack_from('<IHBB', data, pos)
-            if rec_len == 0:
-                break
-            if ino != 0:
-                name = data[pos + 8:pos + 8 + name_len].decode('utf-8', 'replace')
-                if name not in ('.', '..'):
-                    entries.append((name, ino, ftype))
-            pos += rec_len
-        return entries
+    def folder(self, node):
+        """{name: inode number}"""
+        data, at, found = self.content(node), 0, {}
+        while at < len(data):
+            number, step, length = struct.unpack_from('<IHB', data, at)
+            if step < 8:
+                raise Problem('damaged file system (folder)')
+            if number:
+                found[data[at + 8:at + 8 + length].decode('utf-8', 'surrogateescape')] = number
+            at += step
+        return found
 
-    def lookup(self, path):
-        ino = 2
-        for part in (p for p in path.strip('/').split('/') if p):
-            inode = self.read_inode(ino)
-            if not stat.S_ISDIR(inode['mode']):
+    def find(self, path, kind):
+        """The node of that path, or None if there is no such thing, or it is something else (a link, too)."""
+        node = self.node(2)
+        for name in path.split('/'):
+            number = self.folder(node).get(name) if node.kind == FOLDER else None
+            if number is None:
                 return None
-            hit = None
-            for name, child_ino, _ft in self.listdir(inode):
-                if name == part:
-                    hit = child_ino
-                    break
-            if hit is None:
-                return None
-            ino = hit
-        return self.read_inode(ino)
+            node = self.node(number)
+        return node if node.kind == kind else None
 
 
-def validate_elf64(data, expected_machine, label):
-    """Verify data starts with a 64-bit little-endian ELF header for expected_machine."""
-    if len(data) < 20:
-        raise ValueError(f'{label}: too small to be a valid ELF64 file ({len(data)} bytes)')
-    if data[:4] != ELF_MAGIC or data[4] != ELFCLASS64:
-        raise ValueError(f'{label}: not an ELF64 binary')
-    e_machine = struct.unpack_from('<H', data, 18)[0]
-    if e_machine != expected_machine:
-        raise ValueError(
-            f'{label}: unexpected ELF machine {e_machine} (expected {expected_machine})'
-        )
+def check(data, cpu, what):
+    if cpu is None:
+        good = b'processor' in data
+    else:
+        good = data[:5] == b'\x7fELF\x02' and data[18:20] == struct.pack('<H', cpu)
+    if not good:
+        raise Problem('%s is not what it should be (%s)' % (what, {PC: 'a 64-bit PC program', ARM: 'a 64-bit ARM program'}.get(cpu, 'a list of processors')))
 
 
-def add_bytes(tf, arcname, data, mode):
-    if not data:
-        raise ValueError(f'{arcname}: refusing to pack empty file')
-    ti = tarfile.TarInfo(name=arcname)
-    ti.size = len(data)
-    ti.mode = mode
-    ti.uid = 0
-    ti.gid = 0
-    ti.uname = 'root'
-    ti.gname = 'root'
-    ti.mtime = 0
-    tf.addfile(ti, io.BytesIO(data))
+def collect(system):
+    """[(name in the archive, content, may be started)], all of it there and checked."""
+    def first(places, kind):
+        for path in places:
+            node = system.find(path, kind)
+            if node:
+                return path, node
+        raise Problem('not in this image: ' + ' or '.join(places))
+
+    files = []
+    for item in ITEMS:
+        path, node = first(item.places, FILE)
+        data = system.content(node)
+        check(data, item.cpu, path)
+        files.append((item.name, data, item.program))
+    path, node = first(LIBRARIES, FOLDER)
+    for name, number in sorted(system.folder(node).items()):
+        library = system.node(number)
+        if library.kind == FILE and library.size:
+            data = system.content(library)
+            if name in NEEDED:
+                check(data, ARM, path + '/' + name)
+            files.append(('lib64_arm64/' + name, data, False))
+    for name in NEEDED:
+        if 'lib64_arm64/' + name not in [f[0] for f in files]:
+            raise Problem('not in this image: %s/%s' % (path, name))
+    return files
 
 
-def build_from_ext4(ext4_path, output_path):
-    """Extract Berberis files from an ext4 system partition image into a USTAR .tar.gz."""
-    with Ext4(ext4_path) as fs:
-        cpuinfo_src = None
-        cpuinfo_nd = None
-        for cand in CPUINFO_CANDIDATES:
-            nd = fs.lookup(cand)
-            if nd is not None and stat.S_ISREG(nd['mode']):
-                cpuinfo_src, cpuinfo_nd = cand, nd
-                break
-        if cpuinfo_nd is None:
-            raise ValueError(f'Missing cpuinfo template (tried {", ".join(CPUINFO_CANDIDATES)})')
-        cpuinfo_data = fs.read_data(cpuinfo_nd)
-        cpuinfo_text = cpuinfo_data.decode('utf-8', 'replace')
-        if not cpuinfo_data or 'processor' not in cpuinfo_text:
-            raise ValueError(f'{cpuinfo_src}: empty or invalid cpuinfo template')
-
-        arm64_dir_src = None
-        arm64_dir_nd = None
-        for cand in ARM64_LIB_DIR_CANDIDATES:
-            nd = fs.lookup(cand)
-            if nd is not None and stat.S_ISDIR(nd['mode']):
-                arm64_dir_src, arm64_dir_nd = cand, nd
-                break
-        if arm64_dir_nd is None:
-            raise ValueError(f'Missing ARM64 library dir (tried {", ".join(ARM64_LIB_DIR_CANDIDATES)})')
-
-        # Collect and validate all entries before creating the output file.
-        files_to_pack = []
-        for src, dst, mode, machine in REQUIRED_SINGLE:
-            nd = fs.lookup(src)
-            if nd is None or not stat.S_ISREG(nd['mode']):
-                raise ValueError(f'Missing required regular file in system image: {src}')
-            data = fs.read_data(nd)
-            validate_elf64(data, machine, src)
-            files_to_pack.append((dst, data, mode))
-
-        files_to_pack.append(('etc/cpuinfo.arm64.txt', cpuinfo_data, 0o644))
-
-        arm64_entries = sorted(fs.listdir(arm64_dir_nd), key=lambda item: item[0])
-        seen_libs = {}
-        for name, ino, _ft in arm64_entries:
-            nd = fs.read_inode(ino)
-            if not stat.S_ISREG(nd['mode']):
-                continue
-            data = fs.read_data(nd)
-            if not data:
-                continue
-            seen_libs[name] = data
-            files_to_pack.append((f'lib64_arm64/{name}', data, 0o644))
-
-        for req in REQUIRED_ARM64_LIBS:
-            if req not in seen_libs:
-                raise ValueError(f'Missing required ARM64 library: {arm64_dir_src}/{req}')
-            validate_elf64(seen_libs[req], ELF_AARCH64, f'{arm64_dir_src}/{req}')
-
-    out_dir = os.path.dirname(os.path.abspath(output_path))
-    if out_dir:
-        os.makedirs(out_dir, exist_ok=True)
-    tmp_out = output_path + '.tmp'
+def pack(files, output):
+    """No dates and no names of users in it: the same files give the same archive. A half-written one never gets the real name."""
+    part = output + '.part'
     try:
-        with tarfile.open(tmp_out, 'w:gz', format=tarfile.USTAR_FORMAT) as tf:
-            for dst, data, mode in files_to_pack:
-                add_bytes(tf, dst, data, mode)
-        os.replace(tmp_out, output_path)
+        with open(part, 'wb') as raw, gzip.GzipFile('', 'wb', 9, raw, mtime=0) as packed, \
+                tarfile.open(fileobj=packed, mode='w', format=tarfile.USTAR_FORMAT) as tar:
+            for name, data, program in files:
+                entry = tarfile.TarInfo(name)
+                entry.size, entry.mode = len(data), 0o755 if program else 0o644
+                entry.uname = entry.gname = 'root'
+                tar.addfile(entry, io.BytesIO(data))
+        os.replace(part, output)
     finally:
-        if os.path.exists(tmp_out):
-            os.remove(tmp_out)
-
-    return len(files_to_pack), len(seen_libs)
+        if os.path.exists(part):
+            os.remove(part)
 
 
-def is_ext4_image(path):
-    with open(path, 'rb') as f:
-        f.seek(1024 + 0x38)
-        raw = f.read(2)
-    return len(raw) == 2 and struct.unpack('<H', raw)[0] == 0xEF53
+def read_system(f):
+    """The Ext4 of an open image: a whole disk with a "super" partition, or the system partition alone."""
+    f.seek(512)
+    if f.read(8) != b'EFI PART':
+        return Ext4(Pieces(f, [android_image.Extent(0, f.seek(0, os.SEEK_END))]))
+    partitions = android_image.open_super(f).partitions
+    for name in ('system', 'system_a'):
+        if partitions.get(name):
+            return Ext4(Pieces(f, partitions[name]))
+    raise Problem('no system partition on this disk image')
 
 
-def is_gpt_image(path):
-    with open(path, 'rb') as f:
-        f.seek(512)
-        return f.read(8) == b'EFI PART'
+def download(url, path):
+    print('downloading ' + url)
+    with urllib.request.urlopen(url) as source, open(path, 'wb') as out:
+        size, done, told = int(source.headers.get('Content-Length') or 0), 0, 0
+        for data in iter(lambda: source.read(4 << 20), b''):
+            out.write(data)
+            done += len(data)
+            if size and done * 10 // size > told:
+                told = done * 10 // size
+                print('  %d of %d MB' % (done // 10**6, size // 10**6), flush=True)
+    if size and done != size:
+        raise Problem('the download broke off')
 
 
-def extract_logical_system(gpt_path, dst_path):
-    with open(gpt_path, 'rb') as f:
-        partitions = android_image.open_super(f).partitions
-        extents = partitions.get('system') or partitions.get('system_a')
-        if not extents:
-            raise ValueError(f'No logical system partition found in super: {gpt_path}')
-        android_image.write_partition(f, extents, dst_path)
+def unzip_system(path, folder):
+    with zipfile.ZipFile(path) as archive:
+        images = [name for name in archive.namelist() if name.split('/')[-1] == 'system.img']
+        if not images:
+            raise Problem('no system.img in ' + path)
+        print('unpacking ' + images[0], flush=True)
+        image = os.path.join(folder, 'system.img')
+        with archive.open(images[0]) as source, open(image, 'wb') as out:
+            shutil.copyfileobj(source, out, 4 << 20)
+    return image
 
 
-def extract_system_img_from_zip(zip_path, dst_path):
-    with zipfile.ZipFile(zip_path, 'r') as zf:
-        candidates = [n for n in zf.namelist() if n.endswith('/system.img') or n == 'system.img']
-        if not candidates:
-            raise ValueError(f'No system.img entry found in zip: {zip_path}')
-        member = candidates[0]
-        print(f'Extracting {member} from {zip_path} ...')
-        with zf.open(member, 'r') as src, open(dst_path, 'wb') as dst:
-            while True:
-                chunk = src.read(16 << 20)
-                if not chunk:
-                    break
-                dst.write(chunk)
+def main():
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument('--download', action='store_true')
+    ap.add_argument('--input', metavar='FILE')
+    ap.add_argument('--url', default=EMULATOR, help='another address for --download')
+    ap.add_argument('--output', metavar='FILE', default='berberis17.tar.gz')
+    ap.add_argument('--dry-run', action='store_true')
+    a = ap.parse_args()
+    if a.download and a.input:
+        ap.error('--download or --input, not both')
+    if a.dry_run:
+        print('from %s to %s:' % (a.input or a.url, a.output))
+        for item in ITEMS:
+            print('  %-60s from %s' % (item.name, ' or '.join(item.places)))
+        print('  %-60s from %s' % ('lib64_arm64/*', ' or '.join(LIBRARIES)))
+        return
+    if not (a.download or a.input):
+        ap.error('--download or --input FILE?')
 
-
-def download_file(url, dst_path):
-    print(f'Downloading {url} ...')
-    req = urllib.request.Request(url, headers={'User-Agent': 'project-dessert-x86-make-berberis17'})
-    with urllib.request.urlopen(req) as resp, open(dst_path, 'wb') as out:
-        total = int(resp.headers.get('Content-Length') or 0)
-        done = 0
-        last_pct = -1
-        while True:
-            chunk = resp.read(8 << 20)
-            if not chunk:
-                break
-            out.write(chunk)
-            done += len(chunk)
-            if total > 0:
-                pct = done * 100 // total
-                if pct >= last_pct + 5 or pct == 100:
-                    last_pct = pct
-                    print(f'  {pct:3d}% ({done // (1 << 20)} / {total // (1 << 20)} MiB)', flush=True)
-
-
-def sha256_file(path):
-    h = hashlib.sha256()
-    with open(path, 'rb') as f:
-        while True:
-            chunk = f.read(1 << 20)
-            if not chunk:
-                break
-            h.update(chunk)
-    return h.hexdigest()
-
-
-def parse_args(argv=None):
-    p = argparse.ArgumentParser(
-        description='Build berberis17.tar.gz from Google\'s public Android 17 emulator image.',
-    )
-    src = p.add_mutually_exclusive_group()
-    src.add_argument('--download', action='store_true',
-                     help='Download the public Android 17 Google APIs x86_64 emulator zip.')
-    src.add_argument('--input', metavar='PATH',
-                     help='Local emulator .zip, raw GPT system.img, or ext4 system.img.')
-    p.add_argument('--url', default=DEFAULT_URL,
-                   help='Override download URL when using --download.')
-    p.add_argument('--output', default=DEFAULT_OUTPUT, metavar='PATH',
-                   help=f'Output bundle path (default: {DEFAULT_OUTPUT}).')
-    p.add_argument('--dry-run', action='store_true',
-                   help='Show source, output, and required files without modifying anything.')
-    args = p.parse_args(argv)
-    if not (args.download or args.input or args.dry_run):
-        p.error('specify --download, --input PATH, or --dry-run')
-    return args
-
-
-def main(argv=None):
-    args = parse_args(argv)
-    if args.dry_run:
-        source = args.input if args.input else args.url
-        print(f'Source: {source}')
-        print(f'Output: {args.output}')
-        print('Required files:')
-        for src, dst, mode, _machine in REQUIRED_SINGLE:
-            print(f'  {src} -> {dst} ({oct(mode)})')
-        print(f'  {" or ".join(CPUINFO_CANDIDATES)} -> etc/cpuinfo.arm64.txt (0o644)')
-        print(f'  {" or ".join(ARM64_LIB_DIR_CANDIDATES)}/* -> lib64_arm64/* (0o644; must include {", ".join(REQUIRED_ARM64_LIBS)})')
-        print('(dry run: nothing changed)')
-        return 0
-
-    with tempfile.TemporaryDirectory(prefix='berberis17-') as tmpdir:
-        src_path = args.input
-        if args.download:
-            src_path = os.path.join(tmpdir, 'emulator.zip')
-            download_file(args.url, src_path)
-
-        if not os.path.isfile(src_path):
-            print(f'error: input file not found: {src_path}', file=sys.stderr)
-            return 1
-
-        if zipfile.is_zipfile(src_path):
-            disk_img = os.path.join(tmpdir, 'disk_system.img')
-            extract_system_img_from_zip(src_path, disk_img)
-        else:
-            disk_img = src_path
-
-        if is_ext4_image(disk_img):
-            ext4_img = disk_img
-        elif is_gpt_image(disk_img):
-            ext4_img = os.path.join(tmpdir, 'system_ext4.img')
-            print('Extracting logical system partition from GPT/super ...')
-            extract_logical_system(disk_img, ext4_img)
-        else:
-            print(f'error: unsupported image format (expected zip, GPT/super, or ext4): {src_path}',
-                  file=sys.stderr)
-            return 1
-
-        total_files, lib_count = build_from_ext4(ext4_img, args.output)
-
-    digest = sha256_file(args.output)
-    size_mb = os.path.getsize(args.output) / (1 << 20)
-    print(f'Wrote {args.output} ({size_mb:.1f} MiB, {total_files} files incl. {lib_count} ARM64 libs)')
-    print(f'SHA-256: {digest}')
-    print('Copy it to dessert/berberis17.tar.gz on your USB stick or DESSERTSYS partition and reboot.')
-    return 0
+    with tempfile.TemporaryDirectory(prefix='berberis17-') as folder:
+        image = a.input
+        if a.download:
+            image = os.path.join(folder, 'emulator.zip')
+            download(a.url, image)
+        if zipfile.is_zipfile(image):
+            image = unzip_system(image, folder)
+        with open(image, 'rb') as f:
+            files = collect(read_system(f))
+    pack(files, a.output)
+    with open(a.output, 'rb') as f:
+        digest = hashlib.sha256(f.read()).hexdigest()
+    print('%s: %d files, %.1f MB, sha256 %s' % (a.output, len(files), os.path.getsize(a.output) / 1e6, digest))
+    print('Put it into the dessert folder of the stick, or of the DESSERTSYS partition, and restart.')
 
 
 if __name__ == '__main__':
-    raise SystemExit(main())
+    try:
+        main()
+    except (Problem, android_image.ImageError, OSError) as e:
+        raise SystemExit('make_berberis17.py: %s' % e)

@@ -17,21 +17,24 @@ without touching that file.
    ".balign 8 /* hack to pad in case of short serial number */") and module_cert_size includes the padding, so after loading
    the key x509_load_certificate_list() reads the zero bytes as a second certificate and prints "Problem parsing in-kernel X.509
    certificate list" at every boot (kernel #98; the key itself loads). A certificate never starts with 0: skip zero padding."""
+import pathlib
 import sys
 
 root = (sys.argv[1] if len(sys.argv) > 1 else '/build/src').rstrip('/')
 
 
 def edit(path, old, new, label):
-    p = root + '/' + path
-    s = open(p).read()
-    if new in s:
-        print('already applied: ' + label)
-        return
-    if s.count(old) != 1:
-        sys.exit('ANCHOR NOT FOUND exactly once for: ' + label + ' in ' + path)
-    open(p, 'w').write(s.replace(old, new))
-    print('applied: ' + label)
+    """Put `new` in the place of `old`, once. Says so; stops if the kernel's code is not the one we know."""
+    file = pathlib.Path(root, path)
+    code = file.read_text()
+    state = 'already applied'
+    if new not in code:
+        before, *rest = code.split(old)
+        if len(rest) != 1:
+            sys.exit('ANCHOR NOT FOUND exactly once for: %s in %s (%d times)' % (label, path, len(rest)))
+        file.write_text(before + new + rest[0])
+        state = 'applied'
+    print('%s: %s' % (state, label))
 
 
 HID = 'drivers/platform/x86/intel/hid.c'
