@@ -600,33 +600,36 @@ dessert_user_types_overlay() {
 }
 dessert_user_types_overlay
 
-# Input devices Android should never open (dessert.cfg IGNORE_INPUT_DEVICES="name, name", exact names from
-# /proc/bus/input/devices). A wireless mouse's receiver often has a full keyboard interface ("2.4G Receiver" 3554:fc06
-# on the Latitude 7320 owner's mouse): Gboard then stays in its physical-keyboard mode and shows no on-screen keyboard,
-# whatever show_ime_with_hard_keyboard says (boots 28 and 32, 2026-11-27). Google's /vendor/etc/excluded-input-devices.xml
-# (InputManagerService reads it at start; Google lists "Power Button") gets a copy with the names added, bind-mounted
-# from /dev (initramfs /tmp is gone after switch_root).
+# Which input devices Android leaves alone: a changed copy of Google's /vendor/etc/excluded-input-devices.xml (InputManagerService reads it
+# at start), bind-mounted from /dev (initramfs /tmp is gone after switch_root).
+#   out: "Power Button". Google's laptops have their button on another chip; here it is the ACPI button. Android never saw a press of it, nor the
+#        KEY_WAKEUP it sends after a sleep, so the laptop woke up and went back to sleep with the screen off (Latitude 5420, report 3cda8f87).
+#        Laptops with an Intel HID power button send a press only there, never on both (keys.txt of the 5420, the 7320 and an HP Elite x2).
+#   in:  IGNORE_INPUT_DEVICES="name, name" of dessert.cfg, exact names from /proc/bus/input/devices. A wireless mouse's receiver often has a
+#        full keyboard interface ("2.4G Receiver" 3554:fc06 on the Latitude 7320 owner's mouse): Gboard then stays in its physical-keyboard
+#        mode and shows no on-screen keyboard, whatever show_ime_with_hard_keyboard says (boots 28 and 32, 2026-11-27).
+#        "Power Button" in this list brings Google's behaviour back.
 dessert_ignore_input_devices() {
-  [ -n "${IGNORE_INPUT_DEVICES:-}" ] || return 0
   _ii_dst=${NEWROOT:-/new}/vendor/etc/excluded-input-devices.xml
   _ii_dir=${DESSERT_INPUT_IGNORE_DIR:-/dev/.dessert-input}
   if [ ! -f "$_ii_dst" ] || ! grep -q '</devices>' "$_ii_dst"; then
-    log "hook: IGNORE_INPUT_DEVICES NOT applied (no $_ii_dst with <devices>)"; return 0
+    log "hook: input device list NOT changed (no $_ii_dst with <devices>)"; return 0
   fi
-  mkdir -p "$_ii_dir" || { log "hook: IGNORE_INPUT_DEVICES NOT applied (cannot create $_ii_dir)"; return 0; }
+  mkdir -p "$_ii_dir" || { log "hook: input device list NOT changed (cannot create $_ii_dir)"; return 0; }
   _ii_new=$_ii_dir/excluded-input-devices.xml
   _ii_list=
-  printf '%s\n' "$IGNORE_INPUT_DEVICES" | tr ',' '\n' | sed 's/^[[:space:]]*//; s/[[:space:]]*$//' | grep -v '^$' > "$_ii_dir/names"
+  printf '%s\n' "${IGNORE_INPUT_DEVICES:-}" | tr ',' '\n' | sed 's/^[[:space:]]*//; s/[[:space:]]*$//' | sed '/^$/d' > "$_ii_dir/names"
   while IFS= read -r _ii_n; do
     _ii_list="$_ii_list${_ii_list:+, }\"$(printf '%s' "$_ii_n" | sed 's/"/\\"/g')\""
   done < "$_ii_dir/names"
   sed 's/&/\&amp;/g; s/</\&lt;/g; s/>/\&gt;/g; s/"/\&quot;/g; s/.*/    <device name="&"\/>/' "$_ii_dir/names" > "$_ii_dir/entries"
-  awk -v f="$_ii_dir/entries" '/<\/devices>/ && !done { while ((getline l < f) > 0) print l; done = 1 } { print }' "$_ii_dst" > "$_ii_new"
+  sed 's/<device name="Power Button" *\/>//' "$_ii_dst" > "$_ii_dir/google"
+  awk -v f="$_ii_dir/entries" '/<\/devices>/ && !done { while ((getline l < f) > 0) print l; done = 1 } { print }' "$_ii_dir/google" > "$_ii_new"
   chmod 0644 "$_ii_new"
   if mount --bind "$_ii_new" "$_ii_dst"; then
-    log "hook: input devices ignored by Android: $_ii_list"
+    log "hook: input devices ignored by Android: ${_ii_list:-none}"
   else
-    log "hook: IGNORE_INPUT_DEVICES NOT applied (bind mount failed)"
+    log "hook: input device list NOT changed (bind mount failed)"
   fi
 }
 dessert_ignore_input_devices
@@ -925,7 +928,9 @@ dessert_gps_mounts() {
 # --- end gps service ---
 # --- no Bluetooth chip (tested by tools/test_no_bluetooth.sh) ---
 # Without a Bluetooth chip Google's HAL reports a failed start and com.google.android.bluetooth aborts, again and again (hci_backend_aidl.cc
-# initializationComplete; OptiPlex 3060 report 27e74f68). SystemServer starts no Bluetooth where the feature is not there, so take it away.
+# initializationComplete; OptiPlex 3060 report 27e74f68). Android's own restriction "no_bluetooth" keeps it switched off (dessert_bluetooth_chip
+# in optimize.sh). Do not take the feature android.hardware.bluetooth away instead: then there is no Bluetooth manager at all, and Google's
+# SystemUI, which never checks for that, crashes when the sound panel opens (DaggerTitanGlobalRootComponent dcServiceClient, same PC).
 # dessert_bt_possible SYS: 0 when there is or may be a chip: an hci device, a Bluetooth interface on USB, PCI, a serial port or SDIO, or an
 # internal Wi-Fi card (its Bluetooth half can be switched off by a wireless key and be missing at startup; such laptops keep Bluetooth).
 # A USB adapter plugged in later works after a restart. BLUETOOTH_CHECK=0 in dessert.cfg = always leave Bluetooth in.
@@ -939,19 +944,11 @@ dessert_bt_possible() {
   done
   return 1
 }
-# $1 = new root, $2 = sysfs, $3 = staging file.
-dessert_no_bluetooth() {
-  [ "${BLUETOOTH_CHECK:-1}" = 0 ] && { log "hook: Bluetooth check off (BLUETOOTH_CHECK=0)"; return 0; }
-  [ -d "${2:-/sys}/bus/pci/devices" ] || return 0
-  dessert_bt_possible "${2:-/sys}" && return 0
-  _nb=$1/system/etc/permissions/features.xml; _nt=${3:-/tmp/dessert-no-bluetooth.xml}
-  if grep -q '</permissions>' "$_nb" 2>/dev/null \
-     && sed 's|</permissions>|    <unavailable-feature name="android.hardware.bluetooth" />\n    <unavailable-feature name="android.hardware.bluetooth_le" />\n</permissions>|' "$_nb" > "$_nt" \
-     && chmod 0644 "$_nt" && mount --bind "$_nt" "$_nb"; then
-    log "hook: no Bluetooth chip and no internal Wi-Fi card: Bluetooth left out of Android for this start"
-  else
-    log "hook: no Bluetooth chip, but the feature could not be taken away"
-  fi
+# $1 = sysfs. Prints 0 (no chip: keep Bluetooth off) or 1.
+dessert_bt_chip() {
+  if [ "${BLUETOOTH_CHECK:-1}" = 0 ]; then log "hook: Bluetooth check off (BLUETOOTH_CHECK=0)"; echo 1
+  elif [ ! -d "$1/bus/pci/devices" ] || dessert_bt_possible "$1"; then echo 1
+  else log "hook: no Bluetooth chip and no internal Wi-Fi card: Bluetooth stays switched off for this start"; echo 0; fi
 }
 # --- end no Bluetooth chip ---
 # Dessert Linux (Linux containers, dessert-linuxd) and Dessert Linux apps were removed on 2026-12-18: Google's own Linux
@@ -2172,6 +2169,7 @@ on property:sys.boot_completed=1
   elif [ -f $G/run.sh ]; then
     log "hook: dessert/run.sh present but ignored (RUN_SH_BACKCHANNEL is not 1 in dessert.cfg)"
   fi
+  DESSERT_BT_CHIP=$(dessert_bt_chip /sys)
   cat > /tmp/sysinit/dessert.rc <<RC
 # The system log, in files of 1 MB: the newest is logcat.txt, then logcat.txt.1 to .10. One file that stays open would not do: of what is
 # written beyond about 4 MB nothing is found after switching off (the stick's file system learns the new length only when a file is closed).
@@ -2412,6 +2410,26 @@ service dessert_optimize /system/bin/sh /postinstall/dessert/optimize.sh
     group root
     seclabel u:r:shell:s0
     oneshot
+
+# No Bluetooth chip (see dessert_bt_chip): Bluetooth stays off. As early as Android answers, so that its app does not start and crash first.
+service dessert_bluetooth_chip /system/bin/sh /postinstall/dessert/optimize.sh bluetooth-chip $DESSERT_BT_CHIP
+    user root
+    group root
+    seclabel u:r:shell:s0
+    oneshot
+    disabled
+on property:init.svc.zygote=running
+    start dessert_bluetooth_chip
+
+# An app whose compiled image on /data is damaged crashes at each start (optimize.sh app-images).
+service dessert_app_images /system/bin/sh /postinstall/dessert/optimize.sh app-images
+    user root
+    group root
+    seclabel u:r:shell:s0
+    oneshot
+    disabled
+on property:sys.boot_completed=1
+    start dessert_app_images
 
 # Touchpad desktop defaults (optimize.sh touchpad): again once the first real user's storage is unlocked, for a user made after boot.
 service dessert_touchpad /system/bin/sh /postinstall/dessert/optimize.sh touchpad
@@ -3354,7 +3372,6 @@ dessert_latitude_thermal_config /new "$G/thermal/latitude7320_thermal_info_confi
   "$(cat /sys/class/dmi/id/product_name 2>/dev/null)" || dessert_generic_thermal_config /new
 dessert_thermal_hal_hide_google /new
 dessert_gps_mounts /new
-dessert_no_bluetooth /new /sys
 # Gatekeeper checks the PIN. Trusty's never answers, so setting one hangs. Ours (dessert_soft_gk) answers under the same name; without it there is
 # no screen lock, and Android has to know.
 dessert_off /new/vendor/etc/init/android.hardware.gatekeeper-service.trusty.rc "Trusty's Gatekeeper not started"

@@ -26,7 +26,12 @@ Only bluetooth.ko and btusb.ko change (and a quirk number in hci.h). Idempotent;
    feature bit in the LE Read Local Supported Features reply for this chip, so the stack resolves addresses itself and never touches the
    list. Cause and the same cure for Linux's own stack: Diego Francio's series on linux-bluetooth (2026-10-27, not merged; same chip,
    Logitech LE devices, 9 hours without the error) and saviocmc/bluetooth-disable-ll-privacy-dkms. Written anew for the user channel.
-   Price: an LE device that reconnects from a changing private address may need to be connected by hand on this chip."""
+   Price: an LE device that reconnects from a changing private address may need to be connected by hand on this chip.
+6. bluetooth: Google's HAL resets the chip through /sys/class/bluetooth/hciN/reset when its stack crashed. After S3 the chip has lost its
+   firmware and is a new device; the stack crashes because of that, and the reset then hits the kernel's own setup in the middle of the
+   firmware download ("command 0xfc09 tx timeout"). The chip does not answer again (HP Elite x2 1012 G2, 8087:0a2b, report 60821991:
+   three quick sleeps, HAL reset 0.7 s after the setup began). A reset written during the first setup now waits for its end, and is
+   dropped when the setup worked: the chip is as fresh as after a reset. When the setup failed, the reset is done as before."""
 import sys
 
 root = (sys.argv[1] if len(sys.argv) > 1 else '/build/src').rstrip('/')
@@ -185,4 +190,31 @@ static void hci_rx_work(struct work_struct *work)
 {'''),
     ('\t\t\thci_user_channel_csr_clone(hdev, skb);\n',
      '\t\t\thci_user_channel_csr_clone(hdev, skb);\n\t\t\thci_user_channel_ll_privacy(hdev, skb);\n'),
+]))
+
+edit('net/bluetooth/hci_sysfs.c', ('no reset from user space during the first setup', [
+    ('static ssize_t reset_store(struct device *dev,', '''/* dessert: no reset from user space during the first setup: it would cut off the firmware download, and some chips never answer again.
+ * Waits for the setup to end. True when it worked: the controller is as fresh as after a reset. HCI_SETUP stays set when it failed.
+ */
+static bool hci_reset_not_needed(struct hci_dev *hdev)
+{
+	int tries = 0;
+
+	if (!hci_dev_test_flag(hdev, HCI_SETUP))
+		return false;
+	while (work_busy(&hdev->power_on)) {
+		if (hci_dev_test_flag(hdev, HCI_UNREGISTER))
+			return true;
+		if (++tries > 500 || msleep_interruptible(20))
+			return false;
+	}
+	if (hci_dev_test_flag(hdev, HCI_SETUP))
+		return false;
+	bt_dev_info(hdev, "just set up, reset from user space not needed");
+	return true;
+}
+
+static ssize_t reset_store(struct device *dev,'''),
+    ('\tif (hdev->reset)\n\t\thdev->reset(hdev);\n\n\treturn count;', '\tif (hdev->reset && !hci_reset_not_needed(hdev))\n\t\thdev->reset(hdev);\n\n\treturn count;'),
+    ('#include <linux/module.h>\n', '#include <linux/delay.h>\n#include <linux/module.h>\n'),
 ]))

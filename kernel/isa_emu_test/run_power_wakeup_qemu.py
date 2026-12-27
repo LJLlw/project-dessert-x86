@@ -3,6 +3,7 @@
 Boots KERNEL in QEMU and really suspends it (kernel/capiva/0001):
   S3, woken by the RTC alarm                     no KEY_WAKEUP
   s2idle, woken by the power button              KEY_WAKEUP once
+  the same, with an alarm that was due meanwhile KEY_WAKEUP once (kernels before #129 took it for the alarm's doing)
   S3, woken by QEMU without a wakeup source      KEY_WAKEUP once
   suspend aborted before the PC slept (pm_test)  no KEY_WAKEUP (skipped without CONFIG_PM_DEBUG)
 --old expects the behaviour up to kernel #90: KEY_WAKEUP after every one of them (the test can tell the two apart).
@@ -27,12 +28,13 @@ t() { # name mem_sleep [alarm seconds]
   echo "$2" > /sys/power/mem_sleep
   echo 0 > /sys/class/rtc/rtc0/wakealarm
   [ -z "$3" ] || echo "+$3" > /sys/class/rtc/rtc0/wakealarm
-  echo "SLEEPING $1"
+  echo "SLEEPING $1"; usleep 200000     # out on the serial line before the kernel writes there too
   echo mem > /sys/power/state; rc=$?
   usleep 1200000; kill $R; wait $R 2>/dev/null
   echo "PHASE $1 rc=$rc$(keys /tmp/k)"
 }
 t s2idle-button s2idle
+t s2idle-both s2idle 2
 if grep -q deep /sys/power/mem_sleep; then t s3-alarm deep 3; t s3-other deep; else echo NO_S3; fi
 if [ -e /sys/power/pm_test ]; then echo devices > /sys/power/pm_test; t aborted s2idle; else echo NO_PM_TEST; fi
 dmesg | grep 'screen left off'
@@ -72,6 +74,8 @@ with tempfile.TemporaryDirectory() as tmp:
     def after(mark): return text().partition(mark)[2]
     if wait(lambda: 'suspend-to-idle' in after('SLEEPING s2idle-button')):
         cmd('system_powerdown')                       # the ACPI power button
+    if wait(lambda: 'suspend-to-idle' in after('SLEEPING s2idle-both')):
+        time.sleep(4); cmd('system_powerdown')        # the alarm is due after 2 s; QEMU does not wake for it, it is counted at the resume
     if wait(lambda: 'NO_S3' in text() or 'SLEEPING s3-other' in text()) and 'NO_S3' not in text():
         if wait(lambda: cmd('query-status')['status'] == 'suspended'): cmd('system_wakeup')
     wait(lambda: 'GUEST_DONE' in text())
@@ -85,7 +89,7 @@ def check(cond, what):
     print(('ok   ' if cond else 'FAIL ') + what)
     if not cond: fails.append(what)
 TAP = ['143:1', '143:0']
-for name, want in (('s2idle-button', TAP), ('s3-alarm', []), ('s3-other', TAP), ('aborted', [])):
+for name, want in (('s2idle-button', TAP), ('s2idle-both', TAP), ('s3-alarm', []), ('s3-other', TAP), ('aborted', [])):
     if (name.startswith('s3') and 'NO_S3' in out) or (name == 'aborted' and 'NO_PM_TEST' in out):
         print(f'skip {name}'); continue
     got = phases.get(name)

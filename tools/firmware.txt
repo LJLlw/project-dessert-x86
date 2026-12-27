@@ -25,6 +25,7 @@ ath11k/QCA6390/
 ath11k/WCN6855/
 ath12k/WCN7850/
 qca/
+ar3k/*.dfu
 brcm/
 cypress/
 # Marvell: Surface Pro 4, 2017 Pixelbook. The folders below mrvl/ are for network switches.
@@ -41,6 +42,8 @@ realtek/rt1320/
 ti/tas2563/
 ti/tas25xx/
 ti/tas2781/
+# The HP OmniBook Ultra 14 (103c:8eb4, report 4532ed0c); kernel/stable/0024 asks for them by model
+ti/audio/tas2783/8EB4-*.bin
 TAS2XXX*.bin
 TIAS2781RCA*.bin
 INT8866RCA*.bin
