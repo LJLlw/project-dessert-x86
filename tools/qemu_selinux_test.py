@@ -98,6 +98,13 @@ def main():
             ck('WebView starts its page process', 'webview_zygote' in c and 'sandboxed' in c, c)
             c = g.sh('am start --user 10 -n org.dessert86.updater/.MainActivity 2>&1 | tail -1; sleep 15; /system/bin/ps -AZ | grep "dessert86.updater"; ls /data/user/10/org.dessert86.updater/files', 60); g.screen('toolbox')
             ck('Dessert Toolbox talks to the updater', 'response.txt' in c and (a.off or 'u:r:dessert_app:' in c), c)
+            # Settings > Clear app caches, as the app asks for it: a file in Chrome's cache folder has to go
+            c = g.sh('D=/data/user/10/org.dessert86.updater; O=$(stat -c %u $D); C=/data/user/10/com.android.chrome/cache; W=$(stat -c %u ${C%/*}); mkdir -p $C; '
+                     'dd if=/dev/zero of=$C/big bs=1048576 count=64 2>/dev/null; chown $W:$W $C $C/big; restorecon -R $C; rm -f $D/files/response.txt; '
+                     'printf "dessert86-sysupdate-request 1\\nid 77\\naction clear-cache\\n" > $D/files/request.txt; chown $O:$O $D/files/request.txt; '
+                     'setprop sys.dessert86.sysupdate 10.77; for i in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15; do sleep 2; grep -qE "state (done|failed)" $D/files/response.txt && break; done; '
+                     'cat $D/files/response.txt; ls -d $C/big', 90)
+            ck('app caches can be cleared', 'state done' in c and re.search(r'^[1-9][0-9]*$', c, re.M) and 'No such file' in c, c)
             c = g.sh('K=/postinstall/dessert/apps/dessert86-keytest.apk; cp $K /data/local/tmp/k.apk; P=$(pm list packages | grep -i keytest | sed "s/package://"); pm uninstall $P; pm install /data/local/tmp/k.apk; pm list packages | grep -ic keytest', 90)
             ck('an app can be removed and installed', c.count('Success') == 2 and c.endswith('1'), c)
             # a report a person sends: its Bluetooth part asks system_server and the Bluetooth app, which must be able to answer into our pipe

@@ -129,6 +129,15 @@ public class SettingsActivity extends Activity {
         LinearLayout storageCard = card("Storage", "Disk maintenance");
         storageCard.addView(checkTile("Prune old boot logs when space is tight", Prefs.PRUNE_LOGS, false,
                 "Deletes older boot logs from DESSERTSYS if needed before staging an update. The newest 3 boots' logs are always kept."));
+        final TextView cacheMsg = M3.bodySmall(this, "Deletes what apps can make or download again. Your files, settings and logins stay. Apps may open "
+                + "slower the first time after it.");
+        cacheMsg.setPadding(0, M3.dp(this, 8), 0, 0);
+        cacheMsg.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
+        ViewGroup cacheRow = M3.buttonRow(this);
+        cacheRow.setPadding(0, M3.dp(this, 12), 0, 0);
+        cacheRow.addView(M3.outlinedButton(this, "Clear app caches", v -> clearCaches(v, cacheMsg)));
+        storageCard.addView(cacheRow);
+        storageCard.addView(cacheMsg);
         contentCol.addView(storageCard);
         addMarginBottom(storageCard, 16);
 
@@ -231,6 +240,31 @@ public class SettingsActivity extends Activity {
         sourceCard.addView(srcMsg);
 
         contentCol.addView(sourceCard);
+    }
+
+    private void clearCaches(final View button, final TextView msg) {
+        button.setEnabled(false);
+        msg.setTextColor(M3Theme.onSurfaceVariant(this));
+        msg.setText("Clearing…");
+        new Thread(() -> {
+            String text;
+            boolean ok = false;
+            try {
+                Root.Result r = Root.call(this, "clear-cache", null, null);
+                ok = r.ok;
+                String mb = r.body.trim();
+                text = !ok ? "Not cleared: " + mb : mb.matches("[1-9][0-9]*") ? mb + " MB freed." : "Done, there was next to nothing to clear.";
+            } catch (Exception e) {
+                text = "Not cleared: " + e.getMessage();
+            }
+            final String shown = text;
+            final boolean good = ok;
+            runOnUiThread(() -> {
+                button.setEnabled(true);
+                msg.setText(shown);
+                msg.setTextColor(good ? M3Theme.success(this) : M3Theme.error(this));
+            });
+        }, "clear-cache").start();
     }
 
     // ---------------------------------------------------------------- Experimental Tab

@@ -37,7 +37,13 @@ cfg() {
         echo 0
         return 0
     fi
-    sed -n "s/^$1=//p" /postinstall/dessert/dessert.cfg 2>/dev/null | tail -n 1 | tr -d '\r'
+    value=$(sed -n "s/^$1=//p" /postinstall/dessert/dessert.cfg 2>/dev/null | tail -n 1 | tr -d '\r')
+    # On the Latitude both cameras go through libcamera and stop when no app uses them, as tried there for weeks
+    [ -n "$value" ] || case $REAR_SENSOR/$1 in
+        ov8856/CAMERA_LIBCAMERA) value=both ;;
+        ov8856/CAMERA_IDLE_STOP) value=15 ;;
+    esac
+    echo "$value"
 }
 
 # Output size: 1920x1080 by default; CAMERA_SIZE=1280x720 or 640x480 in dessert.cfg (bridge builds in

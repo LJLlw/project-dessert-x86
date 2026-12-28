@@ -9,6 +9,7 @@ log() { echo "$*" >> "$T/log"; }
 bad=0 n=0
 is() { n=$((n+1)); [ "$2" = "$3" ] || { bad=$((bad+1)); echo "FAIL $1: wanted '$3', got '$2'"; }; }
 DESSERT_MODPROBE_D=$T/modprobe.d; conf=$DESSERT_MODPROBE_D/dessert.conf
+DESSERT_SYSFS_ROOT=$T/none
 for f in tablet_switch button_array sdw_link hp1012_rear arl; do eval "dessert_${f}_opts() { :; }"; done
 opts() { dessert_modopts; tr '\n' ';' < "$conf"; }
 
@@ -22,6 +23,15 @@ dessert_tablet_switch_opts() { echo "options t a=0"; }; dessert_button_array_opt
 dessert_sdw_link_opts() { echo "options s a=0"; }; dessert_hp1012_rear_opts() { echo "options h a=0"; }; dessert_arl_opts() { echo "options l a=0"; }
 is "a known computer's options, then MODOPTS" "$(MODOPTS='s.a=1' opts)" \
   "options t a=0;options b a=0;options s a=0;options h a=0;options l a=0;options s a=1;"
+
+for f in tablet_switch button_array sdw_link hp1012_rear arl; do eval "dessert_${f}_opts() { :; }"; done
+model() { mkdir -p "$T/dmi/class/dmi/id"; echo "$1" > "$T/dmi/class/dmi/id/sys_vendor"; echo "$2" > "$T/dmi/class/dmi/id/board_name"; }
+model Acer AntMan_SK
+is "Acer E5-475G" "$(DESSERT_SYSFS_ROOT=$T/dmi MODOPTS='i915.enable_dc=-1' opts)" "options i915 enable_dc=0 enable_psr=0;options i915 enable_dc=-1;"
+model "TECNO Mobile Limited" "MEGABOOK K16SDA"
+is "TECNO K16SDA" "$(DESSERT_SYSFS_ROOT=$T/dmi MODOPTS= opts)" "options rtw88_core disable_lps_deep=1;"
+model Acer Other
+is "another Acer" "$(DESSERT_SYSFS_ROOT=$T/dmi MODOPTS= opts)" ""
 
 DESSERT_SYSFS_ROOT=$T/sys DESSERT_PROC_MODULES=$T/modules; : > "$T/modules"
 modprobe() { echo "${*#-q }"; [ "$2" != "${REFUSED:-}" ]; }

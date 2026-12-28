@@ -14,6 +14,7 @@
 #   0025       Ours, as upstream's revert in 6.18.71 (drop it there): some PCs started again after a shutdown.
 #   0026       Ours: Fn keys of ASUS laptops after S3.
 #   0027       Three laptops for lists of sound quirks. In 6.18.71: drop it there.
+#   0029       Ours: a hung RTL8822C Wi-Fi chip no longer stops the whole laptop (TECNO MEGABOOK K16SDA, kernel #134).
 #   0028       Ours: a Switch controller on Bluetooth no longer delays the sleep by about 13 s.
 0012-thunderbolt-Prevent-XDomain-delayed-work-use-after-free-on.patch
 0013-drm-i915-display-vcpi-is-always-greater-than-zero.patch
@@ -29,3 +30,4 @@
 0026-platform-x86-asus-wmi-hotkeys-after-S3.patch
 0027-sound-microphone-and-mute-light-of-three-laptops.patch
 0028-HID-nintendo-no-LED-commands-over-Bluetooth-around-a-sleep.patch
+0029-wifi-rtw88-8822c-ignore-values-of-a-chip-that-hangs.patch

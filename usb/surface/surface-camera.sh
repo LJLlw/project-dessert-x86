@@ -8,8 +8,10 @@
 # Tests: tools/test_surface_camera.sh, with ROOT as a made-up /.
 model=$(cat ${ROOT:-}/sys/class/dmi/id/product_name 2>/dev/null)
 case $model in
-  'Latitude 7320 Detachable'|'Surface Pro 8')     # these have a program of their own, off unless CAMERA_BRIDGE=1
+  'Latitude 7320 Detachable'|'Surface Pro 8')     # these have a program of their own: on the Latitude unless CAMERA=0, else with CAMERA_BRIDGE=1
     . ${ROOT:-}/postinstall/dessert/dessert.cfg
+    # CAMERA_BRIDGE=0 says nothing on the Latitude: every dessert.cfg came with it, and updates keep that file
+    case $model in Lat*) CAMERA_BRIDGE=${CAMERA:-1} ;; esac
     [ "${CAMERA_BRIDGE:-0}" = 1 ] && exec /system/bin/sh ${ROOT:-}/postinstall/dessert/installer/bin/ipu6-camera-bridge.sh "$1"
     exit 0;;
   *[Ss][Uu][Rr][Ff][Aa][Cc][Ee]*) ;;

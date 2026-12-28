@@ -1,0 +1,20 @@
+Subject: [PATCH] wifi: rtw88: 8822c: ignore values of a chip that hangs
+
+Written for Dessert. rtw8822c_phy_cck_pd_set() reads the channel width from the chip and uses it as an index into cck_pd_lv[2][4]. A chip
+that hangs answers with all ones, so the width is 3, past the end. This kernel stops at that (UBSAN_TRAP), and a TECNO MEGABOOK K16SDA
+went down with its Wi-Fi card (report b9f49d98, kernel #134). The number of antennas has two bits and fits.
+
+---
+--- a/drivers/net/wireless/realtek/rtw88/rtw8822c.c
++++ b/drivers/net/wireless/realtek/rtw88/rtw8822c.c
+@@ -4403,6 +4403,10 @@
+ 	nrx = (u8)rtw_read32_mask(rtwdev, 0x1a2c, 0x60000);
+ 	bw = (u8)rtw_read32_mask(rtwdev, 0x9b0, 0xc);
+ 
++	/* a chip that hangs answers every read with the same nonsense */
++	if (bw > RTW_CHANNEL_WIDTH_40)
++		return;
++
+ 	rtw_dbg(rtwdev, RTW_DBG_PHY, "lv: (%d) -> (%d) bw=%d nr=%d cck_fa_avg=%d\n",
+ 		dm_info->cck_pd_lv[bw][nrx], new_lvl, bw, nrx,
+ 		dm_info->cck_fa_avg);
