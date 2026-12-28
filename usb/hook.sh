@@ -711,21 +711,25 @@ dessert_ntfs() { # VOLD
 # Google's screen service ends itself when a monitor comes or goes at the wrong moment and it has no older picture to clean up: black screen, and
 # Android's display starts again (Surface Laptop 3 on a dock, report bf0a9932). patched/hwc-cleanup.patch (tools/patch_hwc_cleanup.py) lets it
 # go on. As with vold: a copy in memory, only of exactly the file the patch was made for. HWC_PATCH=0 in dessert.cfg keeps Google's.
+# The copy needs a memory disk of its own. A file in /tmp is deleted when Android starts; the service's path then ends in " (deleted)", the
+# linker no longer takes it for a program of /vendor and it does not find the graphics memory library (seen in QEMU, no picture at all).
 dessert_hwc() { # HWC3-SERVICE
   DESSERT_HWC_RC=
   [ "${HWC_PATCH:-1}" = 0 ] && { log "hook: HWC_PATCH=0: Google's screen service as it is"; return 0; }
-  _hp=$G/patched/hwc-cleanup.patch; _ht=${DESSERT_HWC_TMP:-/tmp}/dessert_hwc
+  _hp=$G/patched/hwc-cleanup.patch; _hd=${DESSERT_HWC_TMP:-/tmp}/dessert_hwc; _ht=$_hd/service
   [ -f "$_hp" ] && [ -f "$1" ] || { log "hook: screen service NOT patched (the patch or the service is missing)"; return 1; }
   if [ "$(sha256sum "$1" | cut -d' ' -f1)" != "$(sed -n 's/^orig //p' "$_hp")" ]; then
     log "hook: screen service NOT patched (unexpected original, new Google build?)"; return 1
   fi
+  mkdir -p "$_hd" && ${DESSERT_MOUNT:-mount} -t tmpfs -o size=4m,mode=0755 tmpfs "$_hd" || { log "hook: screen service NOT patched (no memory disk)"; return 1; }
   cp "$1" "$_ht" && chmod 755 "$_ht" && sed -n 's/^at //p' "$_hp" | while read -r _ho _hb; do
     printf "$_hb" | dd of="$_ht" bs=1 seek="$_ho" conv=notrunc 2>/dev/null || break
   done
   if [ "$(sha256sum "$_ht" 2>/dev/null | cut -d' ' -f1)" != "$(sed -n 's/^new //p' "$_hp")" ]; then
-    rm -f "$_ht"; log "hook: patching the screen service FAILED, Google's kept"; return 1
+    ${DESSERT_UMOUNT:-umount} "$_hd"; log "hook: patching the screen service FAILED, Google's kept"; return 1
   fi
-  ${DESSERT_MOUNT:-mount} --bind "$_ht" "$1" || { rm -f "$_ht"; log "hook: screen service bind FAILED, Google's kept"; return 1; }
+  ${DESSERT_MOUNT:-mount} --bind "$_ht" "$1" || { ${DESSERT_UMOUNT:-umount} "$_hd"; log "hook: screen service bind FAILED, Google's kept"; return 1; }
+  ${DESSERT_UMOUNT:-umount} "$_hd"      # the memory disk lives on under the service's own path
   # as for vold: its own SELinux domain only with its own label
   DESSERT_HWC_RC="    restorecon ${1#${NEWROOT:-/new}}"
   log "hook: screen service patched (goes on when a monitor comes or goes at the wrong moment)"
