@@ -3,8 +3,10 @@
 #   tools/radv-android/build.sh [OUT_FOLDER]                     RADV, for AMD:   build/radv/vulkan.radv.so
 #   VK=intel_hasvk tools/radv-android/build.sh [OUT_FOLDER]      hasvk, for Intel of the 4th and 5th generation (Haswell, Broadwell), which
 #                                                                Google's own driver does not know:  build/hasvk/vulkan.hasvk.so
+#   VK=amd_video tools/radv-android/build.sh [OUT_FOLDER]        not Vulkan: video decoding on AMD (radeonsi, VA-API), for Google's video
+#                                                                service:  build/amdvideo/radeonsi_drv_video.so
 #
-# hook.sh puts it in the place of Google's vulkan.intel.so. patch_mesa.py and patch_mesa_hasvk.py change Mesa for Android 17. Nothing from
+# hook.sh puts it in the place of Google's vulkan.intel.so. patch_mesa*.py change Mesa for Android 17. Nothing from
 # Google's image is needed: Mesa brings stand-ins for Android's libraries to link against. KEEP_BUILD=1 goes on with the last build.
 # Sources (Mesa 400 MB) and the NDK (740 MB) stay in the docker volume dessert-swsr. Test: tools/vulkan-test/run.py --load-only.
 set -eu
@@ -12,7 +14,8 @@ TOOLS=$(cd "$(dirname "$0")/.." && pwd)
 case ${VK:=amd} in
   amd) NAME=radv LIBRARY=libvulkan_radeon.so;;
   intel_hasvk) NAME=hasvk LIBRARY=libvulkan_intel_hasvk.so;;
-  *) echo "VK is amd or intel_hasvk" >&2; exit 2;;
+  amd_video) NAME=amdvideo LIBRARY=libgallium_drv_video.so;;
+  *) echo "VK is amd, intel_hasvk or amd_video" >&2; exit 2;;
 esac
 OUT=${1:-$TOOLS/../build/$NAME}
 mkdir -p "$OUT"
@@ -29,7 +32,7 @@ docker run --rm -i --platform linux/amd64 -e KEEP_BUILD="${KEEP_BUILD:-0}" -e VK
 . /tools/android_sources.sh
 # hasvk stays where it was tested. RADV: 26.3.3, for fixed random GPU hangs and memory errors on Android; 26.2.5 crashes in radv_BindImageMemory2
 case $VK in
-  amd) MESA=fdf425f62482414d8de33b623f2519819b5cb6a0;;
+  amd|amd_video) MESA=fdf425f62482414d8de33b623f2519819b5cb6a0;;
   *) MESA=b888682cba909c477f405e377cee881ca68e289d;;
 esac
 NDK=/w/android-ndk-r30 SDK=34 DRM=/w/drm-android
@@ -42,8 +45,11 @@ cd /w/mesa
 off() { for switch; do printf -- '-D%s=disabled ' "$switch"; done; }
 no() { for switch; do printf -- '-D%s=false ' "$switch"; done; }
 none() { for switch; do printf -- '-D%s= ' "$switch"; done; }
-COMMON="--buildtype=release -Dvulkan-drivers=$VK $(off egl gbm gles1 gles2 glx intel-rt libunwind lmsensors valgrind zstd)
-  $(no build-tests gallium-rusticl opengl perfetto teflon) $(none gallium-drivers tools video-codecs vulkan-layers)"
+DRIVERS="-Dvulkan-drivers=$VK $(off gallium-va) $(none gallium-drivers video-codecs)"
+# only decoding: what is encoded here nobody could check
+[ "$VK" != amd_video ] || DRIVERS="-Dvulkan-drivers= -Dgallium-drivers=radeonsi -Dgallium-va=enabled -Dvideo-codecs=h264dec,h265dec,vp9dec,av1dec"
+COMMON="--buildtype=release $DRIVERS $(off egl gbm gles1 gles2 glx intel-rt libunwind lmsensors valgrind zstd)
+  $(no build-tests gallium-rusticl opengl perfetto teflon) $(none tools vulkan-layers)"
 
 CLC=
 if [ "$VK" = intel_hasvk ]; then
@@ -58,8 +64,10 @@ if [ "$VK" = intel_hasvk ]; then
   export PATH=/w/mesa-host/bin:$PATH
   CLC="-Dmesa-clc=system -Dprecomp-compiler=system"
   python3 /tools/radv-android/patch_mesa_hasvk.py
-else
+elif [ "$VK" = amd ]; then
   python3 /tools/radv-android/patch_mesa.py
+else
+  python3 /tools/radv-android/patch_mesa_video.py
 fi
 
 get_android_headers
@@ -91,15 +99,24 @@ quietly drm-setup meson setup $DRM-build /w/drm --cross-file /w/android.ini --pr
   $(off cairo-tests etnaviv exynos freedreno intel man-pages nouveau omap radeon tegra valgrind vc4 vmwgfx) $(no install-test-programs tests udev)
 quietly drm-build ninja -C $DRM-build install
 export PKG_CONFIG_LIBDIR=$DRM/lib/pkgconfig PKG_CONFIG_PATH=$DRM/lib/pkgconfig
+if [ "$VK" = amd_video ]; then
+  # libdrm and Mesa both have functions of this name, and here both end up in one file
+  "$BIN/llvm-objcopy" $(for f in init fini insert remove lookup; do echo "--redefine-sym handle_table_$f=drm_handle_table_$f"; done) $DRM/lib/libdrm_amdgpu.a
+  # the headers of the version Google's libva.so has (1.22); the driver is opened by it and does not link against it
+  get_git /w/libva https://github.com/intel/libva.git refs/tags/2.22.0
+  sed 's/@VA_API_MAJOR_VERSION@/1/; s/@VA_API_MINOR_VERSION@/22/; s/@VA_API_MICRO_VERSION@/0/; s/@VA_API_VERSION@/1.22.0/' /w/libva/va/va_version.h.in > /w/libva/va/va_version.h
+  printf 'Name: libva\nDescription: headers\nVersion: 1.22.0\nCflags: -I/w/libva\ndriverdir=/vendor/lib64\n' > $DRM/lib/pkgconfig/libva.pc
+fi
 
 BUILD=/w/mesa-build-$NAME
 [ "$KEEP_BUILD" = 1 ] || rm -rf $BUILD
 [ -d $BUILD ] || quietly mesa-setup meson setup $BUILD . --cross-file /w/android.ini --prefix=/w/mesa-out $COMMON $CLC \
   -Dplatforms=android -Dplatform-sdk-version=$SDK -Dandroid-stub=true -Db_ndebug=true -Dstrip=true -Dcpp_rtti=false -Dshader-cache=enabled \
   "-Dc_args=-I$DRM/include -I$DRM/include/libdrm" "-Dcpp_args=-I$DRM/include -I$DRM/include/libdrm" \
-  $(off android-libbacktrace gallium-va glvnd llvm microsoft-clc xlib-lease)
+  $(off android-libbacktrace glvnd llvm microsoft-clc xlib-lease)
 quietly mesa-build ninja -C $BUILD
-$BIN/llvm-strip --strip-unneeded -o /out/vulkan.$NAME.so "$(find $BUILD -name $LIBRARY)"
-sha256sum /out/vulkan.$NAME.so
-$BIN/llvm-readelf -d /out/vulkan.$NAME.so | grep NEEDED
+FILE=vulkan.$NAME.so; [ "$VK" != amd_video ] || FILE=radeonsi_drv_video.so
+$BIN/llvm-strip --strip-unneeded -o /out/$FILE "$(find $BUILD -name $LIBRARY)"
+sha256sum /out/$FILE
+$BIN/llvm-readelf -d /out/$FILE | grep NEEDED
 IN_CONTAINER

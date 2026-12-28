@@ -663,7 +663,8 @@ def main():
                                  for p in PARTS)
     have_swr = all(os.path.isfile(os.path.join(usb, 'patched', 'vulkan.swiftshader' + end)) for end in ('.so', '.NOTICE.txt'))
     radv_so = os.path.join(usb, 'patched', 'vulkan.radv.so')
-    have_radv = os.path.isfile(radv_so) and b'Mesa 26.3.3 ' in open(radv_so, 'rb').read()
+    have_radv = (os.path.isfile(radv_so) and b'Mesa 26.3.3 ' in open(radv_so, 'rb').read() and
+                 os.path.isfile(os.path.join(os.path.dirname(radv_so), 'radeonsi_drv_video.so')))
     hasvk_so = os.path.join(usb, 'patched', 'vulkan.hasvk.so')
     have_hasvk = os.path.isfile(hasvk_so) and b'DESSERT_HASVK=2' in open(hasvk_so, 'rb').read()
     have_ksu = os.path.isfile(os.path.join(usb, 'ksu', 'manager.apk')) and os.path.isfile(os.path.join(usb, 'ksu', 'ksud'))
@@ -685,7 +686,7 @@ def main():
     if not have_swr:
         need.append("%s (software GPU driver for AMD graphics, 6 MB, from this project's GitHub release)" % pins['SWR'])
     if not have_radv:
-        need.append("%s (AMD Vulkan driver, RADV, 3 MB, from this project's GitHub release)" % pins['RADV'])
+        need.append("%s (AMD Vulkan and video driver, 4 MB, from this project's GitHub release)" % pins['RADV'])
     if not have_hasvk:
         need.append("%s (Vulkan driver for 4th/5th gen Intel graphics, hasvk, 4 MB, from this project's GitHub release)" % pins['HASVK'])
     if not have_ksu:

@@ -129,6 +129,28 @@ swiftshader|amd|amdgpu||radv
 LIST
 GPU_VULKAN=auto NEW_BUILD=
 
+echo "--- AMD_VIDEO: who decodes video (what is put over Google's files)"
+R=$T/video V=android.hardware.media.c2-cros-codecs
+mkdir -p "$R/vendor/etc/init" "$R/vendor/etc/seccomp_policy" "$R/vendor/lib64" "$T/tmp"
+printf 'service %s /vendor/bin/hw/%s\n    class hal' $V-service $V-service > "$R/vendor/etc/init/$V-service.rc"
+printf 'ioctl: 1\nkcmp: 1' > "$R/vendor/etc/seccomp_policy/$V-seccomp_policy"; touch "$R/vendor/lib64/iHD_drv_video.so"
+video() { # WHAT WANTED SETTING GPU_VK
+  : > "$T/mounts"; : > "$T/log"; (AMD_VIDEO=$3 GPU_VK=$4 NEWROOT=$R DESSERT_VIDEO_TMP=$T/tmp; dessert_amd_video)
+  is "$1" "$2" "$(grep -c . "$T/mounts") $(grep -c 'the graphics card decodes' "$T/log")"
+}
+on_stick $ALL radeonsi_drv_video.so
+video "not asked for" "0 0" "" radv
+video "off" "0 0" 0 radv
+video "on, RADV draws" "3 1" 1 radv
+is "the service is told the driver's name" "    setenv LIBVA_DRIVER_NAME iHD" "$(tail -n 1 "$T/tmp/video.rc")"
+is "and keeps its own lines" "    class hal" "$(sed -n 2p "$T/tmp/video.rc")"
+is "the four calls are allowed, each once" "clock_nanosleep: 1 ioctl: 1 kcmp: 1 mkdirat: 1 sched_setscheduler: 1" "$(grep . "$T/tmp/video.policy" | sort | tr '\n' ' ' | sed 's/ $//')"
+video "on, but the processor draws" "0 0" 1 swiftshader
+video "on, but Google's Intel driver draws" "0 0" 1 ""
+NO_MOUNT=1; video "nothing can be put in place: the driver is not tried" "1 0" 1 radv; NO_MOUNT=0
+on_stick $ALL; video "on, an older stick without the driver" "0 0" 1 radv
+on_stick $ALL radeonsi_drv_video.so; printf '\nservice second /x\n' >> "$R/vendor/etc/init/$V-service.rc"; video "a new Google build with another service file" "0 0" 1 radv
+
 echo "--- full speed for the processor when it does the drawing"
 for c in "1 swiftshader 1" "1 hasvk 0" "1 radv 1" "0 - 0"; do
   set -- $c; is "GPU_SW=$1, $2" $3 "$(GPU_SW=$1 GPU_VK=${2#-} CPU_PERFORMANCE=0; . "$T/cpu.sh"; echo $CPUPERF)"

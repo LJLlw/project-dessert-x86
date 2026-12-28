@@ -45,6 +45,7 @@ __pycache__/
 
 # Built, or fetched from a release by build.sh
 /usb/patched/vulkan.*
+/usb/patched/radeonsi_drv_video.*
 /usb/ksu/ksud
 /usb/ksu/manager.apk
 /usb/ipu6pub/
