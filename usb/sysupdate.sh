@@ -1578,6 +1578,19 @@ cmd_report() {
         | grep -a -E 'conn_interval|conn_params|[Rr]elax(ed|ing) |[Cc]onnection_parameter|on_hardware_error|Hardware Error Event' \
         | grep -a -viE 'name|alias' | tail -n 400; } | su_report_redact "$W/redact.map" >> "$R/system/bluetooth.txt"
   fi
+  # Sound, only in a report a person sends (a Logi Dock that plays nothing, report bf0a9932): the cards, a USB card's streams and volumes, which outputs
+  # Android has and uses, and what Google's sound service says about USB. No Bluetooth device's name. SU_ASOUND: another /proc/asound for the test.
+  if [ -z "$_rl" ] && { [ -z "$SU_TEST" ] || [ -n "$SU_DUMPSYS" ]; }; then
+    _as=${SU_ASOUND:-/proc/asound}
+    { for _f in "$_as"/cards "$_as"/pcm "$_as"/card*/usbid "$_as"/card*/stream* "$_as"/card*/usbmixer; do
+        [ -f "$_f" ] && { echo "== ${_f##*/asound/}"; head -n 120 "$_f"; }
+      done
+      echo "== outputs"
+      timeout 10 "${SU_DUMPSYS:-dumpsys}" media.audio_policy 2>/dev/null | grep -a -E 'Port ID|Device Role|Selected Device|^ *-.*\(id: ' | grep -a -v 'Product Strategies' | awk '!s[$0]++' | head -n 80
+      echo "== log"
+      timeout 10 "${SU_LOGCAT:-logcat}" -d -b main,system 2>/dev/null | grep -a -E 'DesktopAudio(Volume|DeviceObserver)Service: |UsbAlsa|dras.*([Uu][Ss][Bb]|[Ee]rror|[Ff]ail)' | tail -n 200
+    } | sed -E '/BLUETOOTH|BLE_|type=(7|8|26|27|30)[,;]/s/"[^"]*"|name=[^,]*/(name left out)/g' | su_report_redact "$W/redact.map" > "$R/system/sound.txt"
+  fi
   # REPORT.md: front matter (facts), the user's words verbatim, the signals with their first file:line, the file list
   _k=$R/logs/$_cur/kmsg.log
   _dmi=$(grep -a -m1 -o 'DMI: .*' "$_k" 2>/dev/null | sed 's/^DMI: //')
@@ -1638,6 +1651,7 @@ cmd_report() {
     echo "- system/info.txt, audit.txt: sysupdate.sh info and audit (installed set, update state, modifications)."
     echo "- system/update-status.txt, update-history.txt, update-state: the updater's own records. dessert.cfg: this laptop's settings."
     [ -f "$R/system/bluetooth.txt" ] && echo "- system/bluetooth.txt: Bluetooth scans and links when the report was made (from dumpsys bluetooth_manager, no device names)."
+    [ -f "$R/system/sound.txt" ] && echo "- system/sound.txt: sound cards, USB sound devices and the outputs Android had when the report was made (no Bluetooth device names)."
     echo "- system/manifest-head.txt: the installed set's header (seq, Google build, commit). getprop.txt, now.txt: build properties, memory, disk."
     echo
     echo "## Reading it"

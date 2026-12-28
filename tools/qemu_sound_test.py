@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """qemu_sound_test.py: the speaker tuning (SPEAKER_PROFILE, usb/audio/dsp) in the whole system in QEMU, with a sound card whose output is recorded.
 
-    tools/qemu_sound_test.py --usb TREE [--profile balanced bass vocal]
+    tools/qemu_sound_test.py --usb TREE [--profile balanced bass vocal movie music]
 
 Android plays the same tones in one start each, with SPEAKER_PROFILE=flat and with each PROFILE; the recordings are compared. Quiet tones: 200, 1000 and
 3000 Hz must change against each other the way the profile says. Loud ones, nearly full scale: they must stay clean (no overdriving). Prints QEMU_SOUND_TEST_PASS. Needs what qemu_encryption_test.py needs."""
@@ -44,7 +44,7 @@ def recorded(path, tones):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split('\n')[0])
-    ap.add_argument('--usb', required=True); ap.add_argument('--profile', nargs='+', default=['balanced', 'bass', 'vocal']); ap.add_argument('--timeout', type=int, default=600)
+    ap.add_argument('--usb', required=True); ap.add_argument('--profile', nargs='+', default=['balanced', 'bass', 'vocal', 'movie', 'music']); ap.add_argument('--timeout', type=int, default=600)
     a = ap.parse_args()
     q.W = os.path.join(q.ROOT, 'build', 'qemu-sound'); q.NAME = 'dessert-qemu-sound'; os.makedirs(q.W, exist_ok=True)
     result = {}
@@ -62,6 +62,7 @@ def main():
         g.sh('logcat -c; cmd audio set-volume 3 25 2>&1; cmd media_session volume --stream 3 --set 25 2>&1')
         for hz, level in QUIET, LOUD:
             print(g.sh('CLASSPATH=/data/local/tmp/tones.dex timeout 40 app_process / Tones %d %d %s 2>&1 | tail -5' % (level, SECONDS, ' '.join(map(str, hz))), 60))
+        print(g.sh('dumpsys audio 2>/dev/null | grep -iE -A12 "spatial" | head -60; dumpsys media.audio_policy 2>/dev/null | grep -i spatial | head; dumpsys media.audio_flinger | grep -i spatial | head; logcat -d | grep -iE "spatializ" | head -20'), flush=True)
         time.sleep(1); open(os.path.join(q.W, profile + '.log'), 'w').write(g.sh('logcat -d -s dras AudioFlinger'))
         g.off(); subprocess.run(['docker', 'rm', '-f', q.NAME], capture_output=True)
         wav = os.path.join(q.W, profile + '.wav')
@@ -74,6 +75,11 @@ def main():
     for profile in a.profile if len(result) == 1 + len(a.profile) else ():
         d = {f: (result[profile][f] - result[profile][1000]) - (result['flat'][f] - result['flat'][1000]) for f in QUIET[0]}
         print('  ', profile, 'against 1000 Hz:', {f: round(v, 1) for f, v in d.items()})
+        if profile == 'movie':
+            up = {f: round(result[profile][f] - result['flat'][f], 1) for f in QUIET[0]}
+            q.check('movie: quiet tones are louder', min(up.values()) > 5, str(up)); continue
+        if profile == 'music':
+            q.check('music: 200 Hz is louder', d[200] > 4, str(d)); continue
         q.check(profile + (': 200 Hz is quieter (speech)' if profile == 'vocal' else ': 200 Hz is louder, 3000 Hz quieter'),
                 d[200] < -1 if profile == 'vocal' else d[200] > 2 and d[3000] < -1, str(d))
     print('QEMU_SOUND_TEST_' + ('FAIL' if q.FAIL or len(result) < 1 + len(a.profile) else 'PASS')); sys.exit(bool(q.FAIL))

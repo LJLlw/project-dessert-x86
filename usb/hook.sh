@@ -556,6 +556,34 @@ dessert_brightness_floor_overlay() {
 }
 dessert_brightness_floor_overlay
 
+# Monitor sound (MONITOR_SOUND=1, off by default; sezo33's wish): a monitor or dock with sound (HDMI, DisplayPort) becomes the output when it
+# is connected, and the speakers take over again when it is gone. Google's framework-res has config_deprioritizeHdmiAudioDefault=true:
+# AudioService then gives HDMI the role "disabled" for media until somebody picks it by hand ("Strategy(1001) Device Role(2)" in audio.txt).
+# USB sound devices switch by themselves already (Google's DesktopAudioVolumeService). Off by default because many monitors say they have
+# sound and have no speakers. The overlay is built by tools/build_monitor_sound_overlay.sh. Same /vendor/overlay staging as the steps above.
+dessert_monitor_sound_overlay() {
+  _ms_dir=${NEWROOT:-/new}/vendor/overlay
+  _ms_apk=dessert-monitor-sound.apk
+  _ms_src=$G/display/$_ms_apk
+  [ "${MONITOR_SOUND:-0}" = 1 ] || return 0
+  [ -s "$_ms_src" ] || { log "hook: monitor sound NOT automatic ($_ms_apk is missing)"; return 1; }
+  if ! { cp "$_ms_src" "$_ms_dir/$_ms_apk.part" 2>/dev/null && mv -f "$_ms_dir/$_ms_apk.part" "$_ms_dir/$_ms_apk"; }; then
+    rm -f "$_ms_dir/$_ms_apk.part" 2>/dev/null
+    if ! { mkdir -p /tmp/vovl && mount --bind "$_ms_dir" /tmp/vovl && mount -t tmpfs -o mode=0755 tmpfs "$_ms_dir"; }; then
+      log "hook: monitor sound NOT automatic (cannot make /vendor/overlay writable)"; return 1
+    fi
+    for _ms_f in /tmp/vovl/*; do
+      [ -f "$_ms_f" ] || continue
+      touch "$_ms_dir/${_ms_f##*/}" && mount --bind "$_ms_f" "$_ms_dir/${_ms_f##*/}" \
+        || log "hook: monitor sound overlay: could not keep the overlay ${_ms_f##*/}"
+    done
+    cp "$_ms_src" "$_ms_dir/$_ms_apk" || { log "hook: monitor sound NOT automatic (copy failed)"; return 1; }
+  fi
+  chmod 0644 "$_ms_dir/$_ms_apk"
+  log "hook: monitor sound: a connected monitor with sound becomes the output ($_ms_apk in /vendor/overlay)"
+}
+dessert_monitor_sound_overlay
+
 # Private Space and app cloning (tested by tools/test_user_types_overlay.sh): Google's desktop overlay
 # (/product/overlay/FrameworkDesktopOverlay.apk, priority 200) sets config_user_types with the private and clone profile types
 # enabled="0" ("Private Space not allowed for user UserHandle{10}"). usb/display/dessert-user-types.apk (framework-overlay/
@@ -3620,7 +3648,7 @@ dessert_audio_rename() {
 # with Waves/Realtek effects; Google's Dolby needs DSP firmware our topologies lack.
 #   auto (default)  balanced on the Latitude 7320 Detachable and the Surface Laptop 3 (one stereo output, thin without the tuning Windows
 #                   has); elsewhere whatever is there
-#   flat            no dsp.ini          balanced | bass | vocal   that profile: the laptop's own, or laptop_*.ini
+#   flat            no dsp.ini          balanced | bass | vocal | movie | music   that profile: the laptop's own, or laptop_*.ini
 # $1 = SPEAKER_PROFILE, $2 = $G/audio, $3 = the card's config dir, $4 = DMI product name. Prints one line for the log.
 dessert_speaker_dsp() {
   case "$4" in
@@ -3633,9 +3661,10 @@ dessert_speaker_dsp() {
   case "$_sp" in
     keep) [ -f "$3/dsp.ini" ] && echo "speaker profile: dsp.ini kept"; return 0 ;;
     flat) rm -f "$3/dsp.ini"; echo "speaker profile flat (no dsp.ini)"; return 0 ;;
-    balanced|bass|vocal) ;;
-    *) echo "speaker profile '$_sp' unknown (auto, flat, balanced, bass, vocal): nothing changed"; return 0 ;;
+    balanced|bass|vocal|movie|music) ;;
+    *) echo "speaker profile '$_sp' unknown (auto, flat, balanced, bass, vocal, movie, music): nothing changed"; return 0 ;;
   esac
+  [ -f "$2/dsp/$_sp_pre$_sp.ini" ] || _sp_pre=laptop_
   [ -f "$2/dsp/$_sp_pre$_sp.ini" ] || { echo "speaker profile $_sp: $2/dsp/$_sp_pre$_sp.ini missing, nothing changed"; return 0; }
   cp "$2/dsp/$_sp_pre$_sp.ini" "$3/dsp.ini" && chmod 0644 "$3/dsp.ini" && echo "speaker profile $_sp ($_sp_pre$_sp.ini)"
 }
