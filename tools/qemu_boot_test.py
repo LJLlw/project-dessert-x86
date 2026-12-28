@@ -80,6 +80,22 @@ def screendump(png, head=0):
     return lit / max(1, len(px) // (3 * 97))
 
 
+def tidy(passed):
+    """After a pass, deletes the big files the test made in W: the disk, the image and the copied tree (about 15 GB). Logs and pictures stay.
+    After a failure everything stays, to look into. KEEP_DISK=1 keeps it too, and so does an --image that is in the folder itself."""
+    if not passed or os.environ.get('KEEP_DISK') == '1':
+        return
+    given = [os.path.realpath(x.split('=', 1)[-1]) for x in sys.argv[1:]]
+    for name in ('run.img', 'img', 'usb'):
+        path = os.path.realpath(os.path.join(W, name))
+        if os.path.dirname(path) != os.path.realpath(W) or any(g == path or g.startswith(path + os.sep) for g in given):
+            continue
+        if os.path.isdir(path):
+            shutil.rmtree(path, ignore_errors=True)
+        elif os.path.exists(path):
+            os.unlink(path)
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split('\n')[0])
     ap.add_argument('--usb', default=os.path.join(ROOT, 'usb'))
@@ -178,6 +194,7 @@ def main():
         if not a.keep:
             subprocess.run(['docker', 'rm', '-f', NAME], capture_output=True)
     print('QEMU_BOOT_TEST_PASS' if not FAIL else 'QEMU_BOOT_TEST_FAIL')
+    tidy(not FAIL)
     return 1 if FAIL else 0
 
 

@@ -83,6 +83,7 @@ def main():
             print('holding: root shell on 127.0.0.1:%d, container %s' % (g.port, q.NAME), flush=True); return 0
         ck('shuts down by itself', g.off())
     print('QEMU_LOGIN_MONITOR_TEST_' + ('PASS' if not q.FAIL else 'FAIL: ' + ', '.join(q.FAIL)))
+    q.tidy(not q.FAIL)
     return 1 if q.FAIL else 0
 
 

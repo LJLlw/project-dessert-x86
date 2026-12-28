@@ -146,6 +146,7 @@ def main():
         ck('shuts down by itself', g.off())
         lit = shutdown_text(n); ck('no text while it shuts down', lit is not None and lit == 0, lit)
     print('QEMU_SELINUX_TEST_%s (%s)' % ('FAIL' if q.FAIL else 'PASS', mode))
+    q.tidy(not q.FAIL)
     return 1 if q.FAIL else 0
 
 

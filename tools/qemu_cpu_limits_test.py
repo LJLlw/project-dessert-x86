@@ -60,6 +60,7 @@ def main():
     q.check('still the same service (it did not stop and start again)', g.sh('getprop init.svc.dessert_cpu_limits') == 'running')
     q.check('shuts down by itself', g.off())
     print('QEMU_CPU_LIMITS_TEST_%s' % ('FAIL' if q.FAIL else 'PASS'))
+    q.tidy(not q.FAIL)
     return 1 if q.FAIL else 0
 
 

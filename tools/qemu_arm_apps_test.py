@@ -82,6 +82,7 @@ def main():
             check('the app crashes as in issue 117', 'pid []' in c and FAULT in c and ANSWER not in c, c)
         check('shuts down by itself', g.off())
     print('QEMU_ARM_APPS_TEST_%s' % ('FAIL' if q.FAIL else 'PASS'))
+    q.tidy(not q.FAIL)
     return 1 if q.FAIL else 0
 
 

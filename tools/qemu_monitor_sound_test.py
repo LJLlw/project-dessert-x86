@@ -62,7 +62,7 @@ def main():
         g.off(); subprocess.run(['docker', 'rm', '-f', q.NAME], capture_output=True)
         went = tuple(re.findall(r'music goes to ?(.*?)\s*$', said, re.M))
         q.check('MONITOR_SOUND=%d: music goes where it should' % on, went == WANTED[on], 'got %s, wanted %s' % (went, WANTED[on])); done += 1
-    print('QEMU_MONITOR_SOUND_TEST_' + ('FAIL' if q.FAIL or done < len(starts) else 'PASS')); sys.exit(bool(q.FAIL or done < len(starts)))
+    print('QEMU_MONITOR_SOUND_TEST_' + ('FAIL' if q.FAIL or done < len(starts) else 'PASS')); q.tidy(not q.FAIL and done == len(starts)); sys.exit(bool(q.FAIL or done < len(starts)))
 
 
 if __name__ == '__main__':
