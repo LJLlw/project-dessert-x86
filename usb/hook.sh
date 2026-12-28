@@ -1114,6 +1114,32 @@ dessert_gpu_ours() {
   dessert_gpu_replace "gralloc (minigbm for amdgpu)" libminigbm_gralloc.amdgpu.so libminigbm_gralloc.so "$DESSERT_GRALLOC_SHA" &&
     [ $GPU_VK != none ] || GPU_SW=0
 }
+# AMD_VIDEO=1 in dessert.cfg: the graphics card decodes video on AMD, not the processor. Google's video service (cros-codecs) works with any
+# VA-API driver but has only Intel's, iHD_drv_video.so. Mesa's for AMD (tools/radv-android/build.sh with VK=amd_video) takes the place of that
+# file, for the video service alone: libva would look for radeonsi_drv_video.so, which cannot be added to Google's folder, so the service gets
+# LIBVA_DRIVER_NAME. The camera service does not, and goes on as before. The service may only use the system calls on a list, or it is ended;
+# Mesa needs four more. Off by default: tried with a pretended card only (tools/amd-video/). AMD_VIDEO=test: also without an AMD card.
+DESSERT_VIDEO_SERVICE=android.hardware.media.c2-cros-codecs
+dessert_amd_video() {
+  case ${AMD_VIDEO:-0}:${GPU_VK:-none} in 1:radv|test:*) ;; *) return 0 ;; esac
+  _root=${NEWROOT:-/new} _tmp=${DESSERT_VIDEO_TMP:-/tmp}
+  _rc=$_root/vendor/etc/init/$DESSERT_VIDEO_SERVICE-service.rc
+  _calls=$_root/vendor/etc/seccomp_policy/$DESSERT_VIDEO_SERVICE-seccomp_policy
+  _intel=$_root/vendor/lib64/iHD_drv_video.so
+  for _f in "$_rc" "$_calls" "$_intel" "$G/patched/radeonsi_drv_video.so"; do
+    [ -f "$_f" ] || { log "hook: AMD video: off, there is no $_f"; return 0; }
+  done
+  if [ "$(grep -c '^service ' "$_rc")" != 1 ]; then log "hook: AMD video: off, Google's service file is not as we know it"; return 0; fi
+  { cat "$_rc"; printf '\n    setenv LIBVA_DRIVER_NAME iHD\n'; } > "$_tmp/video.rc"
+  { cat "$_calls"; echo; for _f in kcmp clock_nanosleep sched_setscheduler mkdirat; do grep -q "^$_f:" "$_calls" || echo "$_f: 1"; done; } > "$_tmp/video.policy"
+  chmod 644 "$_tmp/video.rc" "$_tmp/video.policy"
+  # the driver last: without the other two it must not be there
+  if mount --bind "$_tmp/video.policy" "$_calls" && mount --bind "$_tmp/video.rc" "$_rc" && mount --bind "$G/patched/radeonsi_drv_video.so" "$_intel"; then
+    log "hook: AMD video: the graphics card decodes (AMD_VIDEO=$AMD_VIDEO)"
+  else
+    log "hook: AMD video: could not be put in place"
+  fi
+}
 # vulkan or gl: what apps (HWUI) and SurfaceFlinger (RenderEngine) draw with when GPU_SW=1. Skia on Vulkan needs 2 queues in the
 # graphics family: SwiftShader and older RADV builds have 1, and every app then aborts ("queueCount < kRequestedQueueCount"), so
 # those stay on Skia-GL through ANGLE. tools/radv-android/patch_mesa.py gives RADV 2 queues and the marker string checked here
@@ -1141,6 +1167,7 @@ dessert_arl_gralloc() {
 
 dessert_gpu_choose ${GPU_WAIT:-25}
 [ $GPU_SW = 0 ] || dessert_gpu_ours
+dessert_amd_video
 dessert_arl_gralloc
 GPU_UI_IS=gl
 if [ $GPU_SW = 1 ]; then

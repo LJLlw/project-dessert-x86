@@ -195,7 +195,14 @@ driver at work, it replaces both:
   (`tools/patch_minigbm.py`).
 
 Blur behind windows and separate layers for the display are switched off with it. `GPU_SOFTWARE=0` prevents all this and `1` forces it; `GPU_UI`
-chooses between Vulkan and OpenGL for the desktop. Known: some HEVC videos do not play, and the pointer can be a red square.
+chooses between Vulkan and OpenGL for the desktop.
+
+**Video** is decoded by the processor there. With `AMD_VIDEO=1` (off by default, not yet tried on a real AMD laptop) the graphics card does it:
+`hook.sh` puts Mesa's decoder (`patched/radeonsi_drv_video.so`, `VK=amd_video tools/radv-android/build.sh`) in the place of Google's Intel one,
+allows Google's video service the few system calls it needs, and tells it the driver's name. H.264, HEVC and VP9, and AV1 from Ryzen 6000 on.
+Tried with `tools/amd-video/` in Google's real service with pretended cards: that shows that the parts fit together, not what a real card draws.
+
+Known: some HEVC videos do not play, and the pointer can be a red square.
 
 Tests: `tools/test_gpu_select.sh` for the choice, `tools/vulkan-test/run.py` for the drivers among Google's libraries.
 

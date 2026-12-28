@@ -1,0 +1,115 @@
+diff --git a/src/amd/drm-shim/amdgpu_noop_drm_shim.c b/src/amd/drm-shim/amdgpu_noop_drm_shim.c
+index f92b5deb..1d91a610 100644
+--- a/src/amd/drm-shim/amdgpu_noop_drm_shim.c
++++ b/src/amd/drm-shim/amdgpu_noop_drm_shim.c
+@@ -56,6 +56,8 @@ amdgpu_ioctl_gem_mmap(int fd, unsigned long request, void *_arg)
+    return 0;
+ }
+ 
++/* dessert_vcn: "1.0", "2.2" ... */
++static int vcn_major, vcn_minor;
+ static void
+ amdgpu_info_hw_ip_info(uint32_t type, struct drm_amdgpu_info_hw_ip *out)
+ {
+@@ -66,6 +68,13 @@ amdgpu_info_hw_ip_info(uint32_t type, struct drm_amdgpu_info_hw_ip *out)
+    case AMDGPU_HW_IP_COMPUTE:
+       *out = amdgpu_dev->hw_ip_compute;
+       break;
++   case AMDGPU_HW_IP_VCN_DEC:
++   case AMDGPU_HW_IP_VCN_ENC:
++      if (type == (vcn_major >= 4 ? AMDGPU_HW_IP_VCN_DEC : 99)) break;
++      out->hw_ip_version_major = vcn_major; out->hw_ip_version_minor = vcn_minor;
++      out->available_rings = 1; out->ib_start_alignment = 256; out->ib_size_alignment = 64;
++      if (vcn_major >= 3) out->ip_discovery_version = vcn_major << 16 | vcn_minor << 8 | (vcn_major == 3 ? 2 : 0);
++      break;
+    default:
+       break;
+    }
+@@ -138,7 +147,12 @@ amdgpu_info_memory(struct drm_amdgpu_memory_info *out)
+ static void
+ amdgpu_info_video_caps(uint32_t type, struct drm_amdgpu_info_video_caps *out)
+ {
+-   /* nop */
++   for (int i = 0; i < 8; i++) {
++      if (i == AMDGPU_INFO_VIDEO_CAPS_CODEC_IDX_AV1 && vcn_major < 3) continue;
++      out->codec_info[i].valid = 1; out->codec_info[i].max_width = 4096;
++      out->codec_info[i].max_height = i == AMDGPU_INFO_VIDEO_CAPS_CODEC_IDX_MPEG4_AVC ? 4096 : 4352;
++      out->codec_info[i].max_pixels_per_frame = 4096 * 4352; out->codec_info[i].max_level = 186;
++   }
+ }
+ 
+ static int
+@@ -229,6 +243,7 @@ drm_shim_driver_init(void)
+    const char *gpu_id = debug_get_option("AMDGPU_GPU_ID", "renoir");
+ 
+    drm_shim_amdgpu_select_device(gpu_id);
++   sscanf(debug_get_option("DESSERT_VCN", "1.0"), "%d.%d", &vcn_major, &vcn_minor);
+ 
+    shim_device.driver_ioctls = amdgpu_ioctls;
+    shim_device.driver_ioctl_count = ARRAY_SIZE(amdgpu_ioctls);
+diff --git a/src/drm-shim/device.c b/src/drm-shim/device.c
+index 7df59002..34d9a8ac 100644
+--- a/src/drm-shim/device.c
++++ b/src/drm-shim/device.c
+@@ -1,3 +1,5 @@
++#define BIONIC_IOCTL_NO_SIGNEDNESS_OVERLOAD 1
++#define _GNU_SOURCE
+ /*
+  * Copyright © 2018 Broadcom
+  *
+@@ -283,7 +285,35 @@ drm_shim_ioctl_stub(int fd, unsigned long request, void *arg)
+    return 0;
+ }
+ 
++#include <sys/mman.h>
++#include <sys/stat.h>
++static int prime_fd_to_handle(int fd, unsigned long request, void *arg)
++{
++   struct drm_prime_handle *p = arg; struct stat st;
++   if (fstat(p->fd, &st)) return -EINVAL;
++   /* as the kernel does: the same buffer is the same handle */
++   static struct { ino_t ino; int fd, handle; } known[64]; static int n;
++   for (int i = 0; i < n && i < 64; i++)
++      if (known[i].ino == st.st_ino && known[i].fd == fd) { p->handle = known[i].handle; return 0; }
++   struct shim_bo *bo = calloc(1, sizeof(*bo));
++   drm_shim_bo_init(bo, st.st_size);
++   p->handle = drm_shim_bo_get_handle(drm_shim_fd_lookup(fd), bo);
++   drm_shim_bo_put(bo);
++   known[n % 64].ino = st.st_ino; known[n % 64].fd = fd; known[n++ % 64].handle = p->handle;
++   return 0;
++}
++static int prime_handle_to_fd(int fd, unsigned long request, void *arg)
++{
++   struct drm_prime_handle *p = arg;
++   struct shim_bo *bo = drm_shim_bo_lookup(drm_shim_fd_lookup(fd), p->handle);
++   if (!bo) return -EINVAL;
++   p->fd = memfd_create("bo", MFD_CLOEXEC);
++   int r = ftruncate(p->fd, bo->size); drm_shim_bo_put(bo);
++   return r;
++}
+ ioctl_fn_t core_ioctls[] = {
++   [_IOC_NR(DRM_IOCTL_PRIME_FD_TO_HANDLE)] = prime_fd_to_handle,
++   [_IOC_NR(DRM_IOCTL_PRIME_HANDLE_TO_FD)] = prime_handle_to_fd,
+    [_IOC_NR(DRM_IOCTL_VERSION)] = drm_shim_ioctl_version,
+    [_IOC_NR(DRM_IOCTL_GET_UNIQUE)] = drm_shim_ioctl_get_unique,
+    [_IOC_NR(DRM_IOCTL_GET_CAP)] = drm_shim_ioctl_get_cap,
+diff --git a/src/drm-shim/drm_shim.c b/src/drm-shim/drm_shim.c
+index 82e45a95..66808b4e 100644
+--- a/src/drm-shim/drm_shim.c
++++ b/src/drm-shim/drm_shim.c
+@@ -1,3 +1,4 @@
++#define BIONIC_IOCTL_NO_SIGNEDNESS_OVERLOAD 1
+ /*
+  * Copyright © 2018 Broadcom
+  *
+@@ -783,8 +784,9 @@ realpath(const char *path, char *resolved_path)
+  * our DRM fd to drm_shim_ioctl().
+  */
+ PUBLIC int
+-ioctl(int fd, unsigned long request, ...)
++ioctl(int fd, int request_, ...)
+ {
++   unsigned long request = (unsigned)request_;
+    get_function_pointers();
+ 
+    va_list ap;

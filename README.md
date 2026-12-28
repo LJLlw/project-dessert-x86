@@ -185,7 +185,7 @@ The full table, with drivers and details: [technical reference → Status](docs/
 |---|---|---|
 | 🐢 | **Slower than on newer hardware.** Google built the OS for newer CPUs; the instructions older ones lack are emulated by the kernel | The hottest code is already patched. Newer CPUs are faster |
 | 🔊 | **No sound on some 10th/11th-gen laptops** (SOF audio: Inspiron 7391, ThinkPad T14 Gen 2, Realme Book Slim) | SOF and SoundWire drivers were added in kernel #80; not yet confirmed on those laptops. A `hwdetect.txt` from your laptop helps |
-| 🔴 | **AMD is experimental.** Graphics run on Mesa's RADV; video is decoded by the CPU (some HEVC clips don't open) and the mouse pointer can show as a red square | Software rendering: `GPU_VULKAN=swiftshader` in `dessert.cfg`. Reports from AMD laptops help most right now |
+| 🔴 | **AMD is experimental.** Graphics run on Mesa's RADV; video is decoded by the CPU (some HEVC clips don't open) unless you turn on **Video on AMD graphics** in the Toolbox (not yet tried on a real laptop) and the mouse pointer can show as a red square | Software rendering: `GPU_VULKAN=swiftshader` in `dessert.cfg`. Reports from AMD laptops help most right now |
 | 📶 | **Core Ultra laptops:** missing GPU firmware, or Wi-Fi 7 cards without a driver | Partly fixed in newer firmware; please report |
 | 📷 | **Built-in cameras only work on the Latitude 7320 Detachable** (other laptops' MIPI cameras are detected but not wired up) | USB webcams work. Send `dessert/logs/boot-N/camera.txt` to help add yours |
 | 😴 | **Sleep** fails or wakes slowly on some laptops (Latitude 5300; ThinkPad T480 and Surface Laptop 7, where Wi-Fi needs a toggle after sleep) | Toggle Wi-Fi, or shut down instead |

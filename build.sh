@@ -126,8 +126,9 @@ REL_SWR=https://github.com/Stark869/project-dessert-x86/releases/download/swifts
 SWR=dessert86-swiftshader-r1.tar.xz;                       SWR_SHA=da0dab0b6a239dc0e395719a978a4c6ec2f94e983c435793d3f087c7d1209f99
 # RADV (Mesa's AMD Vulkan driver) as an Android Vulkan HAL (tools/radv-android/build.sh, patch_mesa.py), Mesa 26.3.3: on AMD laptops hook.sh
 # binds it instead of SwiftShader, so the GPU draws (GPU_VULKAN=swiftshader goes back). patched/vulkan.radv.NOTICE.txt: source and licence.
-REL_RADV=https://github.com/Stark869/project-dessert-x86/releases/download/radv-r2
-RADV=dessert86-radv-r2.tar.xz;                             RADV_SHA=dffbfc2f1a64e5e091aa4547d535f578cf8cb2f141fa31562fdb988734a7a69b
+# With it patched/radeonsi_drv_video.so (VK=amd_video), which lets the graphics card decode video (AMD_VIDEO=1 in dessert.cfg).
+REL_RADV=https://github.com/Stark869/project-dessert-x86/releases/download/radv-r3
+RADV=dessert86-radv-r3.tar.xz;                             RADV_SHA=59744f3cd848d93bda755af0339d5652e408d971b3ff0b04fa4fb260b2edbe63
 # hasvk (Mesa's Vulkan driver for 4th/5th gen Intel graphics, Haswell and Broadwell; VK=intel_hasvk tools/radv-android/build.sh): hook.sh binds it
 # instead of SwiftShader there, so the GPU draws (GPU_VULKAN=swiftshader goes back). patched/vulkan.hasvk.NOTICE.txt: source, credits, licence.
 REL_HASVK=https://github.com/Stark869/project-dessert-x86/releases/download/hasvk-r2
@@ -149,7 +150,7 @@ have_mods() {
 }
 have_swr() { [ -f usb/patched/vulkan.swiftshader.so ] && [ -f usb/patched/vulkan.swiftshader.NOTICE.txt ]; }
 have_fw() { [ -f usb/firmware/ath11k/QCA6698AQ/hw2.1/amss.bin ]; }     # new in this set, so that an older one is replaced
-have_radv() { [ -f usb/patched/vulkan.radv.so ] && grep -a -q 'Mesa 26\.3\.3 ' usb/patched/vulkan.radv.so; }
+have_radv() { [ -f usb/patched/vulkan.radv.so ] && grep -a -q 'Mesa 26\.3\.3 ' usb/patched/vulkan.radv.so && [ -f usb/patched/radeonsi_drv_video.so ]; }
 have_hasvk() { [ -f usb/patched/vulkan.hasvk.so ] && grep -a -q 'DESSERT_HASVK=2' usb/patched/vulkan.hasvk.so; }
 have_ksu() { [ -f usb/ksu/manager.apk ] && [ -f usb/ksu/ksud ]; }
 have_parts() {
@@ -202,7 +203,7 @@ have_mods || need "$MODS: drivers (14 MB)"
 have_fw || need "$FW: firmware (98 MB)"
 [ -f usb/firmware/intel/ipu/ipu6_fw.bin ] || need "ipu6_fw.bin: camera firmware (1 MB, from Intel on GitHub)"
 have_swr || need "$SWR: drawing without a graphics driver (6 MB)"
-have_radv || need "$RADV: graphics driver for AMD (3 MB)"
+have_radv || need "$RADV: graphics and video driver for AMD (4 MB)"
 have_hasvk || need "$HASVK: graphics driver for 4th and 5th gen Intel (4 MB)"
 have_ksu || need "$KSU_APK and $KSUD: root for apps (21 MB, from KernelSU on GitHub)"
 [ -s usb/ipu6pub/root.tgz ] || need "$CAMPACK: Intel's camera software (30 MB)"
