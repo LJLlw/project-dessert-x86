@@ -708,6 +708,29 @@ dessert_ntfs() { # VOLD
   log "hook: NTFS_DRIVES=$NTFS_DRIVES: external NTFS drives open $_nw (vold patched, driver loaded)"
 }
 
+# Google's screen service ends itself when a monitor comes or goes at the wrong moment and it has no older picture to clean up: black screen, and
+# Android's display starts again (Surface Laptop 3 on a dock, report bf0a9932). patched/hwc-cleanup.patch (tools/patch_hwc_cleanup.py) lets it
+# go on. As with vold: a copy in memory, only of exactly the file the patch was made for. HWC_PATCH=0 in dessert.cfg keeps Google's.
+dessert_hwc() { # HWC3-SERVICE
+  DESSERT_HWC_RC=
+  [ "${HWC_PATCH:-1}" = 0 ] && { log "hook: HWC_PATCH=0: Google's screen service as it is"; return 0; }
+  _hp=$G/patched/hwc-cleanup.patch; _ht=${DESSERT_HWC_TMP:-/tmp}/dessert_hwc
+  [ -f "$_hp" ] && [ -f "$1" ] || { log "hook: screen service NOT patched (the patch or the service is missing)"; return 1; }
+  if [ "$(sha256sum "$1" | cut -d' ' -f1)" != "$(sed -n 's/^orig //p' "$_hp")" ]; then
+    log "hook: screen service NOT patched (unexpected original, new Google build?)"; return 1
+  fi
+  cp "$1" "$_ht" && chmod 755 "$_ht" && sed -n 's/^at //p' "$_hp" | while read -r _ho _hb; do
+    printf "$_hb" | dd of="$_ht" bs=1 seek="$_ho" conv=notrunc 2>/dev/null || break
+  done
+  if [ "$(sha256sum "$_ht" 2>/dev/null | cut -d' ' -f1)" != "$(sed -n 's/^new //p' "$_hp")" ]; then
+    rm -f "$_ht"; log "hook: patching the screen service FAILED, Google's kept"; return 1
+  fi
+  ${DESSERT_MOUNT:-mount} --bind "$_ht" "$1" || { rm -f "$_ht"; log "hook: screen service bind FAILED, Google's kept"; return 1; }
+  # as for vold: its own SELinux domain only with its own label
+  DESSERT_HWC_RC="    restorecon ${1#${NEWROOT:-/new}}"
+  log "hook: screen service patched (goes on when a monitor comes or goes at the wrong moment)"
+}
+
 # The PIN page on a monitor (LOGIN_ON_MONITOR, default on; 0 = Google's behaviour). SystemUI protects the lock screen's window while the PIN,
 # password or pattern page shows, and Android draws protected windows black on a monitor without copy protection (HDCP): with the lid
 # closed nobody can log in (Latitude 7400 on a dock, 2026-12-25). A PC's only monitor counts as built in: not affected. patched/sysui-login.patch (tools/patch_sysui_login.py) is applied to a
@@ -1266,6 +1289,7 @@ dessert_configure_boot_debug
 dessert_configure_appcast_debug
 dessert_configure_dock_login
 dessert_ntfs ${NEWROOT:-/new}/system/bin/vold
+dessert_hwc ${NEWROOT:-/new}/vendor/bin/hw/android.hardware.composer.hwc3-service.drm
 dessert_login_on_monitor ${NEWROOT:-/new}/system_ext/priv-app/SystemUITitan/SystemUITitan.apk
 dessert_configure_camera_debug
 dessert_configure_kvm_trace
@@ -1719,6 +1743,21 @@ dessert_touchpads() { # vendor:product, as in the names of Android's IDC files, 
     /^N:/ && bus != "0003" && tolower($0) ~ /touchpad|trackpad/ { print id }' ${INPUTS:-/proc/bus/input/devices} | sort -u
 }
 
+# What Android's gesture code should know about a touchpad: IDC lines for vendor:product $1, or nothing.
+dessert_touchpad_lines() {
+  # Without this a flick of 40 to 160 ms is lost, see dessert_idc
+  [ "${TOUCHPAD_FLICK:-1}" = 0 ] || printf '%s\n' 'gestureProp.Change_Timeout = 0.02' 'gestureProp.Drumroll_Suppression_Enable = 0'
+  case $1 in
+    04f3:323b)
+      # HP Elite Dragonfly Chromebook (redrix), an Elan touchpad that measures force: taps were not taken. The first two are from ChromeOS'
+      # own settings for it (xorg-conf, 50-touchpad-cmt-brya.conf). The others were found on that laptop by jprorikon and A white wall: force
+      # to pressure, the lightest tap, and limits so high that a firm press is neither a palm nor a jump.
+      printf 'gestureProp.%s\n' 'Compute_Surface_Area_from_Pressure = 0' 'Max_Finger_Stationary_Speed = 50.0' \
+        'Pressure_Calibration_Offset = 0.0' 'Pressure_Calibration_Slope = 3.1416' 'Tap_Minimum_Pressure = 10.0' 'Palm_Pressure = 20000.0' \
+        'Max_Allowed_Pressure_Change_Per_Sec = 1000000.0' 'Max_Hysteresis_Pressure_Per_Sec = 1000000.0' ;;
+  esac
+}
+
 # USB match-on-chip fingerprint sensors dessert_fp drives: Goodix 27c6:6384 and 27c6:6f94 (MagicBook 14 2026, same protocol),
 # FocalTech 2808:a99a and 2808:6553 (Galaxy Book4) (focaltech.h); Validity/Synaptics 9x 138a:0090/0092/0097/009d, 06cb:009a (validity.h, ThinkPad T470-era; 0092 = HP);
 # Synaptics Prometheus 06cb:00c4 runs dessert_fp_syna (synaptics.h); Goodix 27c6:533c (XPS 13 9310, host-side matching)
@@ -1872,12 +1911,12 @@ if mount --bind /dessert /new/postinstall; then
   if [ "${CPUPERF:-0}" = 1 ]; then CPURC="# dessert: CPU kept at performance (software rendering or CPU_PERFORMANCE=1), see optimize.sh"
   else CPURC="exec u:r:shell:s0 root root -- /system/bin/sh /postinstall/dessert/optimize.sh cpu balanced"; fi
   # Services for single laptops: init gets "start ..." lines, or a comment. The Surface's sleep guard is a daemon and stays off others; the
-  # Latitude 7320's camera bridge has to be wanted (CAMERA_BRIDGE).
+  # Latitude 7320's camera bridge runs unless CAMERA=0.
   _model=$(cat "${DESSERT_DMI:-/sys/class/dmi/id}/product_name" 2>/dev/null)
-  SURFACESTART="# dessert: neither a Surface nor a Latitude 7320 with CAMERA_BRIDGE=1"
+  SURFACESTART="# dessert: not a Surface, and not a Latitude 7320 or its CAMERA=0"
   case $_model in
     *[Ss][Uu][Rr][Ff][Aa][Cc][Ee]*) SURFACESTART=$(printf 'start dessert_camera\n    start dessert_sleep_guard');;
-    "Latitude 7320 Detachable") [ "${CAMERA_BRIDGE:-0}" != 1 ] || SURFACESTART="start dessert_camera";;
+    "Latitude 7320 Detachable") [ "${CAMERA:-1}" = 0 ] || SURFACESTART="start dessert_camera";;
   esac
   # Intel's IPU3 of the 6th to 8th generation (8086:9d32) only hands on what the camera sensor sees: device/ipu3-webcam makes pictures of it for
   # Android's USB camera HAL, in the place of the bridge above. The rotation daemon is for the one tablet it was tested on.
@@ -1936,9 +1975,13 @@ $(dessert_init_write_rc $1 /data/system/devices/idc/Vendor_$2_Product_$3.idc)
     printf '%s\n' 'touch.deviceType = touchScreen' 'touch.orientationAware = 1' 'device.internal = 1' > $L/touchscreen.idc
     dessert_idc $L/touchscreen.idc 1b96 0979 "built-in touch screen"
   fi
+  for _tp in $(dessert_touchpads); do
+    _tpl=$(dessert_touchpad_lines $_tp)
+    [ -n "$_tpl" ] || continue
+    printf '%s\n' 'touch.deviceType = touchPad' 'device.internal = 1' "$_tpl" > $L/touchpad-${_tp%:*}-${_tp#*:}.idc
+    dessert_idc $L/touchpad-${_tp%:*}-${_tp#*:}.idc ${_tp%:*} ${_tp#*:} "touchpad, $(printf '%s\n' "$_tpl" | wc -l) settings"
+  done
   if [ "${TOUCHPAD_FLICK:-1}" != 0 ]; then
-    printf '%s\n' 'touch.deviceType = touchPad' 'device.internal = 1' 'gestureProp.Change_Timeout = 0.02' 'gestureProp.Drumroll_Suppression_Enable = 0' > $L/touchpad.idc
-    for _tp in $(dessert_touchpads); do dessert_idc $L/touchpad.idc ${_tp%:*} ${_tp#*:} "touchpad, quick flicks"; done
     [ ! -f $G/surface/Vendor_045e_Product_0c9f.idc ] || dessert_idc $G/surface/Vendor_045e_Product_0c9f.idc 045e 0c9f "Surface touchpad"
   fi
   [ -z "$IDCRC" ] || IDCRC="    mkdir /data/system 0775 system system
@@ -2288,6 +2331,7 @@ on early-init
     restorecon_recursive /dev/dri
     restorecon_recursive /dev/snd
 $DESSERT_NTFS_RC
+$DESSERT_HWC_RC
 $DESSERT_LOGIN_RC
     setprop sys.dessert_dri_fixed 1
 $DESSERT_ROTATION_OVERRIDE_PROP
@@ -3618,7 +3662,7 @@ else
     _al=
     if [ "$CID" = sofsoundwire ]; then
       if grep -qi 'Surface Laptop.*7th Edition' /sys/class/dmi/id/product_name; then _al=surface_laptop_7
-      elif grep -qi 'Latitude 7320 Detachable' /sys/class/dmi/id/product_name && grep -qi '0TNW0H' /sys/class/dmi/id/board_name; then _al=latitude_7320; fi
+      elif grep -qi 'Latitude 7320 Detachable' /sys/class/dmi/id/product_name; then _al=latitude_7320; fi
     fi 2>/dev/null
     if [ -n "$_al" ]; then
       if AMSG=$(sh $G/audio/laptop.sh $G/audio/laptop_$_al.txt $G/audio/dessert-hda-pch $_aw/$AC "$CID" "$CNAME" 2>&1); then log "hook: audio: the settings for $_al"

@@ -98,8 +98,8 @@ fi
   printf '\nWARNING: Google'"'"'s system cannot start on this computer: its processor (%s) has no AVX2.\n' "$DETECTED_CPU_NAME"
 
 # ---- where it comes from. tools/build_windows.py and tools/publish_system_update.sh read these lines too
-REL=https://github.com/Stark869/project-dessert-x86/releases/download/modules-k134   # r34 = usb/modules of kernel #134 (6.18.70-dessert-whl)
-MODS=dessert86-modules-6.18.70-dessert-whl-r34.tar.xz;            MODS_SHA=5e106adf1163ecef8496a2fb6ad3c4f47113b1b0c06951130d65bb25f1d91c17
+REL=https://github.com/Stark869/project-dessert-x86/releases/download/modules-k135   # r35 = usb/modules of kernel #135 (6.18.70-dessert-whl)
+MODS=dessert86-modules-6.18.70-dessert-whl-r35.tar.xz;            MODS_SHA=93eea779b75eb2e48f8171ba98568e6efb14868211273ab430f1d47cfc588688
 # Firmware r6 = r5 + Atheros Bluetooth (ar3k) and the speaker tuning of the HP OmniBook Ultra 14 (ti/audio/tas2783).
 REL_FW=https://github.com/Stark869/project-dessert-x86/releases/download/firmware-r6
 FW=dessert86-firmware-12dfe670-sof2026.09.2-r6.tar.xz;      FW_SHA=6799bfddc2048cd5cc1601b8abedb79feee3802fb57162f4ecb509c27ec8ae32

@@ -31,9 +31,11 @@ calls() { cut -d' ' -f1 "$T/calls" | sort -u | xargs; }
 
 new "Latitude 7400"; go; is "another laptop: nothing happens" "$?$(cat "$T/calls" "$T/out")" 0
 new "Surface Laptop, 7th Edition"; rm "$R/dev/media0"; go; is "no camera interface: nothing happens" "$?$(cat "$T/calls" "$T/out")" 0
-for model in "Surface Pro 8" "Latitude 7320 Detachable"; do
-  new "$model"; go; is "$model: left to its own program" "$?$(cat "$T/calls" "$T/out")" 0
-done
+new "Surface Pro 8"; go; is "Surface Pro 8: left to its own program, which is off" "$?$(cat "$T/calls" "$T/out")" 0
+# /system/bin/sh is not here, so the shell that tries to start the program fails with 127 and names it
+new "Latitude 7320 Detachable"; go; is "Latitude 7320: its own program starts" "$? $(cat "$T/calls") $(grep -c 'exec: /system/bin/sh' "$T/out")" "127  1"
+echo CAMERA_BRIDGE=0 > "$D/dessert.cfg"; go; is "Latitude 7320 with the CAMERA_BRIDGE=0 of every dessert.cfg: starts too" "$?" 127
+echo CAMERA=0 > "$D/dessert.cfg"; go; is "Latitude 7320, CAMERA=0: nothing" "$?$(cat "$T/calls" "$T/out")" 0
 
 video0() { mkdir -p "$R/sys/devices/$1" "$R/sys/class/video4linux/video0"; ln -s "$R/sys/devices/$1" "$R/sys/class/video4linux/video0/device"; }
 new "Surface Laptop Go"; video0 pci0000:00/0000:00:14.0/usb3/3-6/3-6:1.0; go

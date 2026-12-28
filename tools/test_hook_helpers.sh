@@ -50,5 +50,10 @@ I: Bus=0018 Vendor=27c6 Product=0D53 Version=0100
 N: Name="GXTP7936:00 27C6:0D53 Mouse"
 I
 is "touchpads: not on USB, once, small letters" "$(INPUTS=$T/inputs dessert_touchpads | tr '\n' ' ')" "0002:000e 27c6:0d53 "
+eval "$(fn dessert_touchpad_lines)"
+is "touchpad settings: any" "$(dessert_touchpad_lines 27c6:0d53 | wc -l)" 2
+is "touchpad settings: any, switched off" "$(TOUCHPAD_FLICK=0 dessert_touchpad_lines 27c6:0d53)" ""
+is "touchpad settings: Dragonfly Chromebook" "$(dessert_touchpad_lines 04f3:323b | grep -c '^gestureProp\.[A-Za-z_]* = [0-9.]*$')" 10
+is "touchpad settings: Dragonfly Chromebook, no quick flicks" "$(TOUCHPAD_FLICK=0 dessert_touchpad_lines 04f3:323b | wc -l)" 8
 echo "$n checks, $fail failed"
 [ $fail = 0 ] && echo HOOK_HELPERS_PASS

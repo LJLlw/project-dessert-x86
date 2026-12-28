@@ -1166,6 +1166,12 @@ cmd_request() {
       case "$_hd" in 1) _sv=0;; 0) _sv=1;; *) echo "bad hide value" | respond failed; exit 1;; esac
       if settings put global show_hidden_icon_apps_enabled "$_sv" 2>"$W/se"; then echo "show_hidden_icon_apps_enabled=$_sv" | respond done
       else respond failed < "$W/se"; fi;;
+    clear-cache)
+      # what apps can make or download again; Android asks each app's own cache folder only. Settings and files stay.
+      _cb=$(df -k /data | awk 'END { print $4 }')
+      if pm trim-caches 9999G > "$W/tc" 2>&1; then
+        sync; echo "$(( ($(df -k /data | awk 'END { print $4 }') - _cb) / 1024 ))" | respond done
+      else respond failed < "$W/tc"; fi;;
     cleanup) ( set -- cleanup "$G"; if [ -n "${SU_BB:-}" ]; then "$SU_BB" sh "$0" "$@"; else sh "$0" "$@"; fi ) 2>&1 | respond done;;
     cfg-read) ( if [ -n "${SU_BB:-}" ]; then "$SU_BB" sh "$0" cfg-read; else sh "$0" cfg-read; fi ) 2>&1 | respond done;;
     cfg-write)

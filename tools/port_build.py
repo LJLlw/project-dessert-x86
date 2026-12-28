@@ -65,6 +65,8 @@ PINNED = [
 ]
 # (our patch, Google's file, what does not work until it is made again)
 PATCHES = [
+    ('hwc-cleanup.patch', '/vendor/bin/hw/android.hardware.composer.hwc3-service.drm',
+     'a monitor coming or going can stop the screen service until tools/patch_hwc_cleanup.py knows the new addresses'),
     ('vold-ntfs-ro.patch', '/system/bin/vold', 'NTFS_DRIVES does nothing until tools/patch_vold_ntfs.py knows the new addresses'),
     ('sysui-login.patch', '/system_ext/priv-app/SystemUITitan/SystemUITitan.apk',
      'the PIN page stays black on monitors without copy protection until tools/patch_sysui_login.py has run'),

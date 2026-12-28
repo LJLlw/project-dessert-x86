@@ -26,7 +26,9 @@ nochk "  from a /tmp that goes away"              "$H" 'dessert_over $_aw/$AC'
 chk "new device nodes for a card that came back"  "$H" 'node 660 /dev/snd/${_ad##*/} c $(tr : '"' ' < \$_an)"
 # other laptops have a card with the same id as these two
 chk "the Surface's controls only for the Surface" "$H" "grep -qi 'Surface Laptop.*7th Edition' /sys/class/dmi/id/product_name"
-chk "the Latitude's only for that board"          "$H" "grep -qi '0TNW0H' /sys/class/dmi/id/board_name"
+chk "the Latitude's only for that model"          "$H" "grep -qi 'Latitude 7320 Detachable' /sys/class/dmi/id/product_name"
+# its i5 and i7 versions have boards with other numbers: asking for one number left the other's amplifier switched off
+nochk "  whatever its board's number"             "$H" "board_name; then _al="
 
 # ---- mixdiag.sh: amixer comes with its own C library and its own configuration ------------------------------------------------
 D=$W/diag

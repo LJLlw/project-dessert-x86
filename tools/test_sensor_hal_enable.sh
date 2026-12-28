@@ -176,6 +176,11 @@ grep -Fq "umount $T/sensor-overlay/merged" "$T/mounts"
 grep -Fq "umount $T/sensor-overlay" "$T/mounts"
 cmp "$T/expected-hals.conf" "$T/root/vendor/etc/sensors/hals.conf"
 
+# the Latitude has boards with several numbers (i5, i7)
+setup; printf 'OTHER\n' > "$T/sys/class/dmi/id/board_name"
+dessert_enable_latitude7320_sensors
+[ "$DESSERT_SENSOR_HAL_SELECTED" = 1 ] || { cat "$T/log"; echo "FAIL: Latitude 7320 with another board not selected"; exit 1; }
+
 # Any tablet/convertible/detachable with a HID sensor hub (chassis_type 30-32), not only the 7320 / Surface Pro 8.
 generic() {
   setup

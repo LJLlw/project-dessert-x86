@@ -8,9 +8,8 @@ dessert_sensor_hal_device() {
   _shd_sys=${1:-/sys}
   _shd_vend=$(cat "$_shd_sys/class/dmi/id/sys_vendor" 2>/dev/null)
   _shd_prod=$(cat "$_shd_sys/class/dmi/id/product_name" 2>/dev/null)
-  _shd_board=$(cat "$_shd_sys/class/dmi/id/board_name" 2>/dev/null)
   _shd_chassis=$(cat "$_shd_sys/class/dmi/id/chassis_type" 2>/dev/null)
-  if [ "$_shd_vend" = "Dell Inc." ] && [ "$_shd_prod" = "Latitude 7320 Detachable" ] && [ "$_shd_board" = "0TNW0H" ]; then
+  if [ "$_shd_vend" = "Dell Inc." ] && [ "$_shd_prod" = "Latitude 7320 Detachable" ]; then
     DESSERT_SENSOR_HAL_REASON="Latitude 7320 Detachable"; return 0
   fi
   if [ "$_shd_vend" = "Microsoft Corporation" ] && [ "$_shd_prod" = "Surface Pro 8" ]; then

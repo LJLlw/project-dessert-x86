@@ -411,6 +411,19 @@ dessert_hp1012_rear_opts() {
   log "hwdetect: rear camera switched off (CAMERA_REAR=0)" >&2
 }
 
+# Computers that need an option for a driver, by the names in their firmware. MODOPTS comes later and wins.
+dessert_model_opts() {
+  _mdir=${DESSERT_SYSFS_ROOT:-/sys}/class/dmi/id
+  case "$(cat "$_mdir/sys_vendor" 2>/dev/null)/$(cat "$_mdir/board_name" 2>/dev/null)" in
+    # Aspire E5-475G (its product name is empty): black after opening the lid. Its owner needs both; with enable_dc=-1 it came back.
+    Acer/AntMan_SK) echo "options i915 enable_dc=0 enable_psr=0" ;;
+    # RTL8822CE Wi-Fi: seconds after a sleep the chip no longer left its deep power saving and answered nothing (report b9f49d98)
+    "TECNO Mobile Limited/MEGABOOK K16SDA") echo "options rtw88_core disable_lps_deep=1" ;;
+    *) return 0 ;;
+  esac
+  log "hwdetect: driver options for this model" >&2
+}
+
 # Options for drivers: what this computer is known to need, LOAD_I915=0, and MODOPTS from dessert.cfg, which has the kernel command line's
 # spelling ("xe.enable_psr=0 snd_hda_intel.model=generic blacklist=nouveau"). modprobe adds them when anything loads that driver. MODOPTS
 # comes last: of two values for the same option the driver takes the later one. DESSERT_MODPROBE_D= is for tests.
@@ -423,6 +436,7 @@ dessert_modopts() {
     dessert_sdw_link_opts
     dessert_hp1012_rear_opts
     dessert_arl_opts
+    dessert_model_opts
     [ "${LOAD_I915:-auto}" = 0 ] && echo "blacklist i915"
     [ -n "${XE_PARAMS:-}" ] && echo "options xe $XE_PARAMS"      # the setting's name in old dessert.cfg files
     for _mo in ${MODOPTS:-}; do
