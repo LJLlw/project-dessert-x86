@@ -24,9 +24,16 @@ public class Outputs {
                 AudioManager.class.getMethod("setWiredDeviceConnectionState", device, int.class).invoke(audio, d, arg.charAt(0) == '+' ? 1 : 0);
                 Thread.sleep(3000);
             }
+            // with the monitor disabled for media, Android can name no output for a moment: ask again for up to 10 s and say so
             StringBuilder types = new StringBuilder();
-            for (Object d : (List<?>) AudioManager.class.getMethod("getDevicesForAttributes", AudioAttributes.class).invoke(audio, media))
-                types.append(' ').append(Integer.toHexString((Integer) device.getMethod("getInternalType").invoke(d)));
+            int empty = 0;
+            for (; ; empty++) {
+                for (Object d : (List<?>) AudioManager.class.getMethod("getDevicesForAttributes", AudioAttributes.class).invoke(audio, media))
+                    types.append(' ').append(Integer.toHexString((Integer) device.getMethod("getInternalType").invoke(d)));
+                if (types.length() > 0 || empty == 10) break;
+                Thread.sleep(1000);
+            }
+            if (empty > 0) System.out.println("no output named for " + empty + " s");
             System.out.println((System.currentTimeMillis() - start) / 1000 + " s, after " + arg + " music goes to" + types);
         }
         System.exit(0);
