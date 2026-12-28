@@ -1,0 +1,38 @@
+Subject: ipu6-psys: closing the camera frees nothing the scheduler still uses
+
+ipu_psys_release() let go of psys->mutex before it freed the program groups of the file. The scheduler thread, which holds that
+lock, could be working on one of them. A group that waited on the scheduler's start list was never taken off it either, so the next
+run read freed memory. Both can crash the computer when an app closes the camera while another one uses it.
+
+Now the groups are freed under psys->mutex, and leave both lists first. The order of the locks is the scheduler's own:
+psys->mutex, fh->mutex, kppg->mutex, the list's lock.
+
+--- a/drivers/media/pci/intel/ipu6/psys/ipu-psys.c
++++ b/drivers/media/pci/intel/ipu6/psys/ipu-psys.c
+@@ -1110,13 +1110,10 @@
+ 	}
+ 	mutex_unlock(&fh->mutex);
+ 
++	/* the scheduler works on all program groups under this lock: it must not meet one that is being freed */
+ 	mutex_lock(&psys->mutex);
+ 	list_del(&fh->list);
+-
+-	mutex_unlock(&psys->mutex);
+ 	ipu_psys_fh_deinit(fh);
+-
+-	mutex_lock(&psys->mutex);
+ 	if (list_empty(&psys->fhs))
+ 		psys->power_gating = 0;
+ 	mutex_unlock(&psys->mutex);
+--- a/drivers/media/pci/intel/ipu6/psys/ipu6-psys.c
++++ b/drivers/media/pci/intel/ipu6/psys/ipu6-psys.c
+@@ -1213,6 +1213,9 @@
+ #endif
+ 			}
+ 			list_del(&kppg->list);
++			/* it can still wait there for its turn */
++			ipu_psys_scheduler_remove_kppg(kppg, SCHED_START_LIST);
++			ipu_psys_scheduler_remove_kppg(kppg, SCHED_STOP_LIST);
+ 			mutex_unlock(&kppg->mutex);
+ 
+ 			list_for_each_entry_safe(kcmd, kcmd0,

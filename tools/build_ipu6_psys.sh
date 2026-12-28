@@ -24,11 +24,13 @@ OUT=${2:-$ROOT/usb/kmod/intel-ipu6-psys.ko}
 PSYS=drivers/media/pci/intel/ipu6/psys
 [ -f "$SRC/$PSYS/ipu6-psys.c" ] || { echo "no $SRC/$PSYS (clone intel/ipu6-drivers there)" >&2; exit 1; }
 
-tar -C "$SRC" -cf - "$PSYS" include/uapi/linux/ipu-psys.h |
+# Our own changes to it are in kernel/ipu6-psys.
+{ tar -C "$SRC" -cf - "$PSYS" include/uapi/linux/ipu-psys.h -C "$ROOT/kernel" ipu6-psys; } |
 docker run --rm -i --network none -v ${DESSERT_KERNEL_VOLUME:-dessert-ksrc}:/build dessert-kbuild sh -c '
 	set -e
 	rm -rf /build/psys && mkdir -p /build/psys/inc/uapi/linux && cd /build/psys && tar xf -
 	cp include/uapi/linux/ipu-psys.h inc/uapi/linux/
+	for p in ipu6-psys/*.patch; do git apply -v "$p" >&2; done
 	M=/build/psys/'"$PSYS"'
 	grep -q "struct ipu6_buttress_ctrl \*ctrl = isp->psys->ctrl;" $M/ipu6-psys.c
 	sed -i "s|struct ipu6_buttress_ctrl \*ctrl = isp->psys->ctrl;|/* 6.18: const pointer to the writable devm_kmemdup copy (ipu6.c) */ struct ipu6_buttress_ctrl *ctrl = (struct ipu6_buttress_ctrl *)isp->psys->ctrl;|" $M/ipu6-psys.c
