@@ -1,0 +1,22 @@
+Subject: [PATCH] wifi: iwlwifi: mvm: not asleep when the sleep was refused
+
+Written for Dessert. __iwl_mvm_suspend() sets IWL_MVM_STATUS_IN_D3 first. When the laptop is not connected it returns 1 ("no wake on
+Wi-Fi, disconnect and stop the card instead") and leaves the flag set. After that sleep nobody clears it: iwl_mvm_resume() only runs
+after a sleep with wake on Wi-Fi. While it is set, iwl_mvm_mac_itxq_xmit() sends nothing, not even a login, and iwl_mvm_mac_set_key()
+ignores keys. Scans still work, so networks are listed, but every login times out until a restart. Android always asks for wake on
+Wi-Fi, so two sleeps in a row are enough when the first one loses the connection: HP Elite x2 1012 G2, Intel 8265, whose card has no
+power in deep sleep (report 60821991 of 2026-12-28, kernel #135). Linux 6.18.y and master have the same code (2026-12-28).
+
+---
+--- a/drivers/net/wireless/intel/iwlwifi/mvm/d3.c
++++ b/drivers/net/wireless/intel/iwlwifi/mvm/d3.c
+@@ -1369,6 +1369,9 @@
+ 		clear_bit(IWL_MVM_STATUS_IN_D3, &mvm->status);
+ 	}
+  out_noreset:
++	/* 1: mac80211 stops the card instead, and no resume clears this */
++	if (ret)
++		clear_bit(IWL_MVM_STATUS_IN_D3, &mvm->status);
+ 	mutex_unlock(&mvm->mutex);
+ 
+ 	return ret;

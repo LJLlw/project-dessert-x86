@@ -31,3 +31,4 @@
 0027-sound-microphone-and-mute-light-of-three-laptops.patch
 0028-HID-nintendo-no-LED-commands-over-Bluetooth-around-a-sleep.patch
 0029-wifi-rtw88-8822c-ignore-values-of-a-chip-that-hangs.patch
+0030-wifi-iwlwifi-mvm-not-asleep-when-the-sleep-was-refused.patch
