@@ -437,6 +437,9 @@ dessert_modopts() {
     dessert_hp1012_rear_opts
     dessert_arl_opts
     dessert_model_opts
+    # WWAN=0: the search for drivers finds those of modems on PCIe without dessert_wwan_load (R3g1nald_C0pp3r, ThinkPad X13 Yoga Gen 2:
+    # the modem kept the laptop from sleeping although WWAN was 0). MODOPTS cannot undo a blacklist.
+    [ "${WWAN:-auto}" != 0 ] || printf 'blacklist %s\n' mhi_pci_generic iosm mtk_t7xx
     [ "${LOAD_I915:-auto}" = 0 ] && echo "blacklist i915"
     [ -n "${XE_PARAMS:-}" ] && echo "options xe $XE_PARAMS"      # the setting's name in old dessert.cfg files
     for _mo in ${MODOPTS:-}; do

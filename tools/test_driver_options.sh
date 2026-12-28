@@ -18,6 +18,8 @@ is "MODOPTS" "$(MODOPTS='xe.enable_psr=0  snd-hda-intel.model=a,b=c xe.x=1.5 bla
   "options xe enable_psr=0;options snd-hda-intel model=a,b=c;options xe x=1.5;blacklist nouveau;"
 is "MODOPTS with mistakes in it" "$(MODOPTS='psr .a=1 xe. =x.y xe.psr a=b.c=d blacklist=' opts)" ""
 is "LOAD_I915=0, XE_PARAMS" "$(LOAD_I915=0 XE_PARAMS='a=1 b=2' opts)" "blacklist i915;options xe a=1 b=2;"
+is "WWAN=0: no modem driver" "$(WWAN=0 MODOPTS= opts)" "blacklist mhi_pci_generic;blacklist iosm;blacklist mtk_t7xx;"
+is "WWAN=auto" "$(WWAN=auto MODOPTS= opts)" ""
 is "LOAD_I915=auto" "$(LOAD_I915=auto opts)" ""
 dessert_tablet_switch_opts() { echo "options t a=0"; }; dessert_button_array_opts() { echo "options b a=0"; }
 dessert_sdw_link_opts() { echo "options s a=0"; }; dessert_hp1012_rear_opts() { echo "options h a=0"; }; dessert_arl_opts() { echo "options l a=0"; }
