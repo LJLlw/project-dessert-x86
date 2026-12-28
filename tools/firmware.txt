@@ -21,7 +21,9 @@ ath10k/QCA9377/
 ath10k/QCA988X/
 ath10k/QCA9887/
 ath10k/QCA9984/
+ath11k/QCA2066/
 ath11k/QCA6390/
+ath11k/QCA6698AQ/
 ath11k/WCN6855/
 ath12k/WCN7850/
 qca/

@@ -101,8 +101,8 @@ fi
 REL=https://github.com/Stark869/project-dessert-x86/releases/download/modules-k135   # r36 = usb/modules of kernel #135 (6.18.70-dessert-whl)
 MODS=dessert86-modules-6.18.70-dessert-whl-r36.tar.xz;            MODS_SHA=9a1195bf20e24d5ac9389eab851cacc9448de4cdf4509cb64c17cf7f59591649
 # Firmware r6 = r5 + Atheros Bluetooth (ar3k) and the speaker tuning of the HP OmniBook Ultra 14 (ti/audio/tas2783).
-REL_FW=https://github.com/Stark869/project-dessert-x86/releases/download/firmware-r6
-FW=dessert86-firmware-12dfe670-sof2026.09.2-r6.tar.xz;      FW_SHA=6799bfddc2048cd5cc1601b8abedb79feee3802fb57162f4ecb509c27ec8ae32
+REL_FW=https://github.com/Stark869/project-dessert-x86/releases/download/firmware-r7
+FW=dessert86-firmware-9a2a3333-sof2026.09.2-r7.tar.xz;      FW_SHA=ecc41c5997455bbab6f925b23bb0536024bf77748822d98aae8661e99352c314
 # Intel IPU6 camera firmware (not in the firmware tarball above): same pin as tools/fetch_firmware.py and check_camera_payload.sh.
 CAM_FW_URL=https://raw.githubusercontent.com/intel/ipu6-camera-bins/30e87664829782811a765b0ca9eea3a878a7ff29/lib/firmware/intel/ipu/ipu6_fw.bin
 CAM_FW_SHA=70cbe88d075dc03938a94a897912409c5fdd56dc987b3db2a9a2a867bb2f5f99
@@ -124,10 +124,10 @@ CAMPACK=dessert-ipu6-camera-pack-7ccab62-30e8766.tar;           CAMPACK_SHA=2516
 # patched/vulkan.swiftshader.NOTICE.txt: source and licences. Without that file the driver is an older one, from before our own release
 REL_SWR=https://github.com/Stark869/project-dessert-x86/releases/download/swiftshader-r1
 SWR=dessert86-swiftshader-r1.tar.xz;                       SWR_SHA=da0dab0b6a239dc0e395719a978a4c6ec2f94e983c435793d3f087c7d1209f99
-# RADV (Mesa's AMD Vulkan driver) as an Android Vulkan HAL (tools/radv-android/build.sh, patch_mesa.py at 624f4f0): on AMD laptops hook.sh
+# RADV (Mesa's AMD Vulkan driver) as an Android Vulkan HAL (tools/radv-android/build.sh, patch_mesa.py), Mesa 26.3.3: on AMD laptops hook.sh
 # binds it instead of SwiftShader, so the GPU draws (GPU_VULKAN=swiftshader goes back). patched/vulkan.radv.NOTICE.txt: source and licence.
-REL_RADV=https://github.com/Stark869/project-dessert-x86/releases/download/radv-r1
-RADV=dessert86-radv-r1.tar.xz;                             RADV_SHA=12cc47d4dfa539e02383e51dc2715753b6bf1c7caf3b8a5fffa5eab6cb302393
+REL_RADV=https://github.com/Stark869/project-dessert-x86/releases/download/radv-r2
+RADV=dessert86-radv-r2.tar.xz;                             RADV_SHA=dffbfc2f1a64e5e091aa4547d535f578cf8cb2f141fa31562fdb988734a7a69b
 # hasvk (Mesa's Vulkan driver for 4th/5th gen Intel graphics, Haswell and Broadwell; VK=intel_hasvk tools/radv-android/build.sh): hook.sh binds it
 # instead of SwiftShader there, so the GPU draws (GPU_VULKAN=swiftshader goes back). patched/vulkan.hasvk.NOTICE.txt: source, credits, licence.
 REL_HASVK=https://github.com/Stark869/project-dessert-x86/releases/download/hasvk-r2
@@ -148,7 +148,8 @@ have_mods() {
   return 1
 }
 have_swr() { [ -f usb/patched/vulkan.swiftshader.so ] && [ -f usb/patched/vulkan.swiftshader.NOTICE.txt ]; }
-have_radv() { [ -f usb/patched/vulkan.radv.so ] && grep -a -q 'DESSERT_RADV_GFX_QUEUES=2' usb/patched/vulkan.radv.so; }
+have_fw() { [ -f usb/firmware/ath11k/QCA6698AQ/hw2.1/amss.bin ]; }     # new in this set, so that an older one is replaced
+have_radv() { [ -f usb/patched/vulkan.radv.so ] && grep -a -q 'Mesa 26\.3\.3 ' usb/patched/vulkan.radv.so; }
 have_hasvk() { [ -f usb/patched/vulkan.hasvk.so ] && grep -a -q 'DESSERT_HASVK=2' usb/patched/vulkan.hasvk.so; }
 have_ksu() { [ -f usb/ksu/manager.apk ] && [ -f usb/ksu/ksud ]; }
 have_parts() {
@@ -198,7 +199,7 @@ need() { NEED="$NEED
 have_parts || need "Google's system: $GOOGLE (7.7 GB, from Google)"
 [ -x kernel/out/busybox ] || need "busybox (1 MB, from Debian, with docker)"
 have_mods || need "$MODS: drivers (14 MB)"
-[ -f usb/firmware/ath3k-1.fw ] || need "$FW: firmware (88 MB)"
+have_fw || need "$FW: firmware (98 MB)"
 [ -f usb/firmware/intel/ipu/ipu6_fw.bin ] || need "ipu6_fw.bin: camera firmware (1 MB, from Intel on GitHub)"
 have_swr || need "$SWR: drawing without a graphics driver (6 MB)"
 have_radv || need "$RADV: graphics driver for AMD (3 MB)"
@@ -266,7 +267,7 @@ if ! have_mods; then
   tar -xJf "build/dl/$MODS" -C usb
   have_mods || die "$MODS has the drivers of $(ls usb/modules/lib/modules), but the kernel here is ${KREL:-unknown}. kernel/build_kernel.sh builds both"
 fi
-if [ ! -f usb/firmware/ath3k-1.fw ]; then   # the newest file in it, so that an older set is replaced
+if ! have_fw; then
   fetch "$REL_FW/$FW" "build/dl/$FW" "$FW_SHA"
   tar -xJf "build/dl/$FW" -C usb
 fi

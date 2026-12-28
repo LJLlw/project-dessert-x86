@@ -663,11 +663,11 @@ def main():
                                  for p in PARTS)
     have_swr = all(os.path.isfile(os.path.join(usb, 'patched', 'vulkan.swiftshader' + end)) for end in ('.so', '.NOTICE.txt'))
     radv_so = os.path.join(usb, 'patched', 'vulkan.radv.so')
-    have_radv = os.path.isfile(radv_so) and b'DESSERT_RADV_GFX_QUEUES=2' in open(radv_so, 'rb').read()
+    have_radv = os.path.isfile(radv_so) and b'Mesa 26.3.3 ' in open(radv_so, 'rb').read()
     hasvk_so = os.path.join(usb, 'patched', 'vulkan.hasvk.so')
     have_hasvk = os.path.isfile(hasvk_so) and b'DESSERT_HASVK=2' in open(hasvk_so, 'rb').read()
     have_ksu = os.path.isfile(os.path.join(usb, 'ksu', 'manager.apk')) and os.path.isfile(os.path.join(usb, 'ksu', 'ksud'))
-    have_fw = os.path.isfile(os.path.join(usb, 'firmware', 'ath3k-1.fw'))
+    have_fw = os.path.isfile(os.path.join(usb, 'firmware', 'ath11k', 'QCA6698AQ', 'hw2.1', 'amss.bin'))
     toolbox = os.path.join(usb, 'dessert86-updater.apk')
     have_toolbox = os.path.isfile(toolbox) and os.path.getsize(toolbox) > 0
 
