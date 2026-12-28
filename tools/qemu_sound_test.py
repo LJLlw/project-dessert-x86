@@ -82,7 +82,7 @@ def main():
             q.check('music: 200 Hz is louder', d[200] > 4, str(d)); continue
         q.check(profile + (': 200 Hz is quieter (speech)' if profile == 'vocal' else ': 200 Hz is louder, 3000 Hz quieter'),
                 d[200] < -1 if profile == 'vocal' else d[200] > 2 and d[3000] < -1, str(d))
-    print('QEMU_SOUND_TEST_' + ('FAIL' if q.FAIL or len(result) < 1 + len(a.profile) else 'PASS')); sys.exit(bool(q.FAIL))
+    print('QEMU_SOUND_TEST_' + ('FAIL' if q.FAIL or len(result) < 1 + len(a.profile) else 'PASS')); q.tidy(not q.FAIL and len(result) >= 1 + len(a.profile)); sys.exit(bool(q.FAIL))
 
 
 if __name__ == '__main__':

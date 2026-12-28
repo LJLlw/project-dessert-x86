@@ -264,6 +264,7 @@ def main():
     q.check('start 3: shuts down by itself', g.off())
     q.check('read-only: the disk is unchanged, byte for byte', sha(path('clean.img')) == before)
     print('QEMU_NTFS_TEST_%s' % ('FAIL' if q.FAIL else 'PASS'))
+    q.tidy(not q.FAIL)
     return 1 if q.FAIL else 0
 
 

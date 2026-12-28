@@ -64,6 +64,7 @@ def main():
         print('  dropped by the log limit:', g.sh('dmesg | grep -ao "audit_lost=[0-9]*" | tail -1') or 'none', flush=True)
         ck('shuts down by itself', g.off())
     print('QEMU_GAMEBAR_TEST_%s (%s)' % ('FAIL' if q.FAIL else 'PASS', 'off' if a.off else 'on'))
+    q.tidy(not q.FAIL)
     return 1 if q.FAIL else 0
 
 

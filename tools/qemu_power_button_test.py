@@ -110,6 +110,7 @@ def main():
             if m.split()[:1] == [n]: print('  what kept it awake:\n' + g.sh('cat /data/local/tmp/awake.txt'), flush=True)
     subprocess.run(['docker', 'rm', '-f', q.NAME], capture_output=True)
     print('QEMU_POWER_BUTTON_TEST_%s' % ('FAIL' if q.FAIL else 'PASS'))
+    q.tidy(not q.FAIL)
     return 1 if q.FAIL else 0
 
 

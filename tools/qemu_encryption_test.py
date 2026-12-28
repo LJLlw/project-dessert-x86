@@ -178,6 +178,7 @@ def main():
         return 0
     q.check('start 2: shuts down by itself', g.off())
     print('QEMU_ENCRYPTION_TEST_%s' % ('FAIL' if q.FAIL else 'PASS'))
+    q.tidy(not q.FAIL)
     return 1 if q.FAIL else 0
 
 
