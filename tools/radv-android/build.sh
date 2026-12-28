@@ -27,7 +27,11 @@ IMAGE
 docker run --rm -i --platform linux/amd64 -e KEEP_BUILD="${KEEP_BUILD:-0}" -e VK="$VK" -e NAME=$NAME -e LIBRARY=$LIBRARY -v dessert-swsr:/w \
   -v "$TOOLS:/tools:ro" -v "$(cd "$OUT" && pwd):/out" dessert-radvbuild bash -eu <<'IN_CONTAINER'
 . /tools/android_sources.sh
-MESA=b888682cba909c477f405e377cee881ca68e289d       # main; 26.2.5 crashes in radv_BindImageMemory2, it lacks f7a95102
+# hasvk stays where it was tested. RADV: 26.3.3, for fixed random GPU hangs and memory errors on Android; 26.2.5 crashes in radv_BindImageMemory2
+case $VK in
+  amd) MESA=fdf425f62482414d8de33b623f2519819b5cb6a0;;
+  *) MESA=b888682cba909c477f405e377cee881ca68e289d;;
+esac
 NDK=/w/android-ndk-r30 SDK=34 DRM=/w/drm-android
 get_ndk r30
 get_git /w/mesa https://gitlab.freedesktop.org/mesa/mesa.git $MESA

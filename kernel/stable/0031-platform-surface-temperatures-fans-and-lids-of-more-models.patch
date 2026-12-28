@@ -1,0 +1,227 @@
+Subject: [PATCH] platform/surface: temperatures, fans and lids of more models
+
+Written for Dessert. The controller of these models answers the same questions as that of newer ones, but the list of its parts did not
+have them. What each model answers was measured by linux-surface's testers (their kernel's commits 50de9cba, 26cc312c, b4b349fd, 7bd12de1):
+- Surface Laptop Go, Surface Laptop 4 (Intel), Surface Pro 8: temperatures and fan
+- Surface Pro 7+: temperatures only, since models without a fan have the same ID
+- Surface Book 3: temperatures only, for the same reason (20ee9a00, a6ac5179)
+Not measured there: Laptop Go 2 and 3, which share the group of the first one.
+
+Opening the cover wakes the Surface Pro 7+ (event 0x4B, 2b79e7f5) and the Surface Laptop 5 for Business (0x52, 529e7b9f).
+
+Surface Pro 12 (Intel): the same parts as the Pro 9 (83c4c776); its answer about the keyboard cover is longer than the one source in it (88ae7fcb),
+and its rear camera is upside down (e817ddbd; our own table, for this sensor only).
+
+---
+--- a/drivers/platform/surface/surface_aggregator_registry.c
++++ b/drivers/platform/surface/surface_aggregator_registry.c
+@@ -241,6 +241,7 @@
+ 	&ssam_node_bat_main,
+ 	&ssam_node_bat_sb3base,
+ 	&ssam_node_tmp_perf_profile,
++	&ssam_node_tmp_sensors,	/* dessert: the fans are not listed, the 13.5" model has the same ID and may lack them */
+ 	&ssam_node_bas_dtx,
+ 	&ssam_node_hid_base_keyboard,
+ 	&ssam_node_hid_base_touchpad,
+@@ -249,7 +250,7 @@
+ 	NULL,
+ };
+ 
+-/* Devices for Surface Laptop 3 and 4. */
++/* Devices for Surface Laptop 3 and 4 (AMD). */
+ static const struct software_node *ssam_node_group_sl3[] = {
+ 	&ssam_node_root,
+ 	&ssam_node_bat_ac,
+@@ -261,6 +262,20 @@
+ 	NULL,
+ };
+ 
++/* dessert: Surface Laptop 4 (Intel). */
++static const struct software_node *ssam_node_group_sl4i[] = {
++	&ssam_node_root,
++	&ssam_node_bat_ac,
++	&ssam_node_bat_main,
++	&ssam_node_tmp_perf_profile,
++	&ssam_node_tmp_sensors,
++	&ssam_node_fan_speed,
++	&ssam_node_hid_main_keyboard,
++	&ssam_node_hid_main_touchpad,
++	&ssam_node_hid_main_iid5,
++	NULL,
++};
++
+ /* Devices for Surface Laptop 5. */
+ static const struct software_node *ssam_node_group_sl5[] = {
+ 	&ssam_node_root,
+@@ -340,10 +355,12 @@
+ 	&ssam_node_bat_ac,
+ 	&ssam_node_bat_main,
+ 	&ssam_node_tmp_perf_profile,
++	&ssam_node_tmp_sensors,
++	&ssam_node_fan_speed,
+ 	NULL,
+ };
+ 
+-/* Devices for Surface Pro 7 and Surface Pro 7+. */
++/* Devices for Surface Pro 7. */
+ static const struct software_node *ssam_node_group_sp7[] = {
+ 	&ssam_node_root,
+ 	&ssam_node_bat_ac,
+@@ -352,6 +369,19 @@
+ 	NULL,
+ };
+ 
++/*
++ * dessert: Surface Pro 7+. Without the fan: models without one share the ID, and
++ * asking for a fan that is not there can take 3 s each time.
++ */
++static const struct software_node *ssam_node_group_sp7p[] = {
++	&ssam_node_root,
++	&ssam_node_bat_ac,
++	&ssam_node_bat_main,
++	&ssam_node_tmp_perf_profile,
++	&ssam_node_tmp_sensors,
++	NULL,
++};
++
+ /* Devices for Surface Pro 8 */
+ static const struct software_node *ssam_node_group_sp8[] = {
+ 	&ssam_node_root,
+@@ -359,6 +389,8 @@
+ 	&ssam_node_bat_ac,
+ 	&ssam_node_bat_main,
+ 	&ssam_node_tmp_perf_profile,
++	&ssam_node_tmp_sensors,
++	&ssam_node_fan_speed,
+ 	&ssam_node_kip_tablet_switch,
+ 	&ssam_node_hid_kip_keyboard,
+ 	&ssam_node_hid_kip_penstash,
+@@ -420,7 +452,7 @@
+ 	{ "MSHW0116", (unsigned long)ssam_node_group_sp7 },
+ 
+ 	/* Surface Pro 7+ */
+-	{ "MSHW0119", (unsigned long)ssam_node_group_sp7 },
++	{ "MSHW0119", (unsigned long)ssam_node_group_sp7p },
+ 
+ 	/* Surface Pro 8 */
+ 	{ "MSHW0263", (unsigned long)ssam_node_group_sp8 },
+@@ -434,6 +466,9 @@
+ 	/* Surface Pro 11 */
+ 	{ "MSHW0583", (unsigned long)ssam_node_group_sp9 },
+ 
++	/* dessert: Surface Pro 12 (Intel) */
++	{ "MSHW0743", (unsigned long)ssam_node_group_sp9 },
++
+ 	/* Surface Book 2 */
+ 	{ "MSHW0107", (unsigned long)ssam_node_group_gen5 },
+ 
+@@ -453,7 +488,7 @@
+ 	{ "MSHW0110", (unsigned long)ssam_node_group_sl3 },
+ 
+ 	/* Surface Laptop 4 (13", Intel) */
+-	{ "MSHW0250", (unsigned long)ssam_node_group_sl3 },
++	{ "MSHW0250", (unsigned long)ssam_node_group_sl4i },
+ 
+ 	/* Surface Laptop 5 */
+ 	{ "MSHW0350", (unsigned long)ssam_node_group_sl5 },
+--- a/drivers/platform/surface/surface_gpe.c
++++ b/drivers/platform/surface/surface_gpe.c
+@@ -41,6 +41,11 @@
+ 	{},
+ };
+ 
++static const struct property_entry lid_device_props_l52[] = {
++	PROPERTY_ENTRY_U32("gpe", 0x52),
++	{},
++};
++
+ static const struct property_entry lid_device_props_l57[] = {
+ 	PROPERTY_ENTRY_U32("gpe", 0x57),
+ 	{},
+@@ -100,6 +105,14 @@
+ 		.driver_data = (void *)lid_device_props_l4D,
+ 	},
+ 	{
++		.ident = "Surface Pro 7+",
++		.matches = {
++			DMI_EXACT_MATCH(DMI_SYS_VENDOR, "Microsoft Corporation"),
++			DMI_EXACT_MATCH(DMI_PRODUCT_NAME, "Surface Pro 7+"),
++		},
++		.driver_data = (void *)lid_device_props_l4B,
++	},
++	{
+ 		.ident = "Surface Pro 8",
+ 		.matches = {
+ 			DMI_EXACT_MATCH(DMI_SYS_VENDOR, "Microsoft Corporation"),
+@@ -184,6 +197,14 @@
+ 		.driver_data = (void *)lid_device_props_l4B,
+ 	},
+ 	{
++		.ident = "Surface Laptop 5 for Business",
++		.matches = {
++			DMI_EXACT_MATCH(DMI_SYS_VENDOR, "Microsoft Corporation"),
++			DMI_EXACT_MATCH(DMI_PRODUCT_SKU, "Surface_Laptop_5_for_Business_1979"),
++		},
++		.driver_data = (void *)lid_device_props_l52,
++	},
++	{
+ 		.ident = "Surface Laptop Studio",
+ 		.matches = {
+ 			DMI_EXACT_MATCH(DMI_SYS_VENDOR, "Microsoft Corporation"),
+--- a/drivers/platform/surface/surface_aggregator_tabletsw.c
++++ b/drivers/platform/surface/surface_aggregator_tabletsw.c
+@@ -327,7 +327,7 @@
+ MODULE_PARM_DESC(tablet_mode_in_slate_state, "Enable tablet mode in slate device posture, default is 'true'");
+ 
+ #define SSAM_EVENT_POS_CID_POSTURE_CHANGED	0x03
+-#define SSAM_POS_MAX_SOURCES			4
++#define SSAM_POS_MAX_SOURCES			5	/* dessert: Surface Pro 12 answers with 5, all but the first empty */
+ 
+ enum ssam_pos_source_id {
+ 	SSAM_POS_SOURCE_COVER = 0x00,
+@@ -501,9 +501,10 @@
+ 		return -EPROTO;
+ 	}
+ 
+-	/* Make sure 'sources->count' matches with the response length. */
+-	if (get_unaligned_le32(&sources->count) * sizeof(__le32) + sizeof(__le32) != rsp.length) {
+-		dev_err(&sw->sdev->dev, "mismatch between number of sources and response size\n");
++	/* dessert: all announced sources have to be there; what follows them does not matter */
++	if (get_unaligned_le32(&sources->count) > rsp.length / sizeof(__le32) - 1) {
++		dev_err(&sw->sdev->dev, "%u sources do not fit in a response of %zu bytes\n",
++			get_unaligned_le32(&sources->count), rsp.length);
+ 		return -EPROTO;
+ 	}
+ 
+--- a/drivers/media/pci/intel/ipu-bridge.c
++++ b/drivers/media/pci/intel/ipu-bridge.c
+@@ -129,6 +129,19 @@
+ };
+ 
+ 
++/* Dessert: the firmware calls this sensor upright and it is not. Only this one: the front camera of the same model is right. */
++static const struct dmi_system_id ipu_bridge_turned_sensors[] = {
++	{
++		.ident = "Surface Pro 12 (Intel)",
++		.matches = {
++			DMI_EXACT_MATCH(DMI_SYS_VENDOR, "Microsoft Corporation"),
++			DMI_EXACT_MATCH(DMI_PRODUCT_NAME, "Surface Pro for Business 13in 12th Ed Intel"),
++		},
++		.driver_data = (void *)"OVTID858",
++	},
++	{}
++};
++
+ /* Dessert: sensors that cannot start on a model (their PMIC has no board data); the CSI-2 receiver would wait for them forever. */
+ static const char * const hp_elite_x2_1012_g2_skip[] = { "INT3477", "INT347E", NULL };
+ 
+@@ -311,6 +324,9 @@
+ 	dmi_rotation = dmi_first_match(override_rotation);
+ 	if (dmi_rotation && dmi_rotation->driver_data)
+ 		return (u32)(uintptr_t)dmi_rotation->driver_data;
++	dmi_rotation = dmi_first_match(ipu_bridge_turned_sensors);
++	if (dmi_rotation && !strcmp(dmi_rotation->driver_data, acpi_device_hid(adev)))
++		return 180;
+ 	switch (ssdb->degree) {
+ 	case IPU_SENSOR_ROTATION_NORMAL:
+ 		return 0;

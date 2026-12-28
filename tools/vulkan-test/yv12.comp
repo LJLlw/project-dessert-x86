@@ -1,0 +1,8 @@
+#version 450
+// reads the middle of 8 x 8 fields of a video frame, for yv12_test.cpp
+layout(local_size_x = 8, local_size_y = 8) in;
+layout(binding = 0) uniform sampler2D frame;
+layout(std430, binding = 1) buffer Result { vec4 colour[]; };
+void main() {
+    colour[gl_LocalInvocationIndex] = textureLod(frame, (vec2(gl_GlobalInvocationID.xy) + 0.5) / 8.0, 0.0);
+}
