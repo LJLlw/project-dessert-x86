@@ -193,10 +193,10 @@ m: !UCSI_ACPI TYPEC_MUX_INTEL_PMC !INTEL_MEI_HDCP INTEL_MEI_GSC !INTEL_MEI_GSC_P
 
 ## Microsoft Surface
 y: SURFACE_PLATFORMS SURFACE_AGGREGATOR_BUS SERIAL_DEV_BUS
-# The Aggregator (keyboard, battery, fan) is on a serial port, and Google's configuration allows none
+# The Aggregator (keyboard, battery, fan, temperatures) is on a serial port, and Google's configuration allows none
 SERIAL_8250_RUNTIME_UARTS = 4
 m: SURFACE_AGGREGATOR SURFACE_AGGREGATOR_REGISTRY SURFACE_AGGREGATOR_HUB SURFACE_HID_CORE SURFACE_HID SURFACE_ACPI_NOTIFY
-m: BATTERY_SURFACE CHARGER_SURFACE SURFACE_PLATFORM_PROFILE SENSORS_SURFACE_FAN
+m: BATTERY_SURFACE CHARGER_SURFACE SURFACE_PLATFORM_PROFILE SENSORS_SURFACE_FAN SENSORS_SURFACE_TEMP
 # lid, buttons, the keyboard of Surface Laptop 1 and 2
 m: SURFACE_GPE SURFACE_PRO3_BUTTON !SURFACE_KBD
 # keyboard cover off or folded back, Laptop Studio's screen down (gbOS86's pull request 189: works on a Surface Pro 9)

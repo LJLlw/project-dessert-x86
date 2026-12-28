@@ -16,6 +16,9 @@
 #   0027       Three laptops for lists of sound quirks. In 6.18.71: drop it there.
 #   0029       Ours: a hung RTL8822C Wi-Fi chip no longer stops the whole laptop (TECNO MEGABOOK K16SDA, kernel #134).
 #   0028       Ours: a Switch controller on Bluetooth no longer delays the sleep by about 13 s.
+#   0030       Ours: Intel Wi-Fi (iwlmvm) after a sleep that began without a connection.
+#   0031       Ours: Surface temperatures, fans, lids; Surface Pro 12.
+#   0032-0057  From 6.18.71, those in drivers built as modules (AMD graphics, Bluetooth, Goodix touch, microphones): drop them there.
 0012-thunderbolt-Prevent-XDomain-delayed-work-use-after-free-on.patch
 0013-drm-i915-display-vcpi-is-always-greater-than-zero.patch
 0014-drm-i915-hdcp-Use-new-MST-topology-state.patch
@@ -32,3 +35,30 @@
 0028-HID-nintendo-no-LED-commands-over-Bluetooth-around-a-sleep.patch
 0029-wifi-rtw88-8822c-ignore-values-of-a-chip-that-hangs.patch
 0030-wifi-iwlwifi-mvm-not-asleep-when-the-sleep-was-refused.patch
+0031-platform-surface-temperatures-fans-and-lids-of-more-models.patch
+0032-drm-amdkfd-fix-kernel-crash-on-releasing-NULL-sysfs-entry.patch
+0033-ASoC-amd-yc-Add-DMI-quirk-for-MSI-Bravo-15-C7VE.patch
+0034-ASoC-amd-yc-Add-DMI-entry-for-HP-255R-G10-laptop.patch
+0035-Bluetooth-L2CAP-add-l2cap-chan-close-unlocked-and-locking.patch
+0036-Bluetooth-L2CAP-fix-race-condition-in-l2cap-sock-shutdown.patch
+0037-Bluetooth-6lowpan-use-l2cap-chan-close-unlocked.patch
+0038-Bluetooth-L2CAP-hold-conn-lock-for-l2cap-ecred-conn-rsp-de.patch
+0039-Bluetooth-hci-conn-Refuse-new-connections-once-HCI-UP-is-c.patch
+0040-Input-goodix-switch-to-using-cleanup-functions-in-firmware.patch
+0041-Input-goodix-sync-the-irq-controller-while-starting-firmwa.patch
+0042-drm-amdgpu-gfx9-deactivate-all-compute-HQDs-before-MODE2-o.patch
+0043-drm-amdgpu-gfx9-deactivate-the-KIQ-before-MODE2-on-APUs.patch
+0044-drm-amdgpu-gfx11-fix-mutex-unlock-position-for-ucode-loadi.patch
+0045-drm-amdgpu-gfx12-fix-mutex-unlock-position-for-ucode-loadi.patch
+0046-drm-amd-display-Add-set-low-power-state-for-DCN315-clk-mgr.patch
+0047-drm-amd-display-Count-free-MST-time-slots-like-DRM-in-incr.patch
+0048-drm-amd-display-Give-an-unallocated-MST-payload-no-old-tim.patch
+0049-drm-amd-display-Offset-the-DSC-fairness-vars-by-link-in-th.patch
+0050-drm-amd-display-Take-the-bandwidth-as-u32-in-kbps-to-peak.patch
+0051-drm-amdgpu-always-clear-stable-pstate-ctx-in-amdgpu-ctx-fi.patch
+0052-drm-amdgpu-Check-correct-field-in-amdgpu-ttm-tt-is-userptr.patch
+0053-drm-amdgpu-clear-ring-backup-pointer-on-init-failure.patch
+0054-drm-amdgpu-Unreserve-the-GART-BO-before-freeing-it-on-bind.patch
+0055-drm-amdgpu-use-pci-set-master-in-amdgpu-device-mode1-reset.patch
+0056-ASoC-amd-acp3x-es83xx-Add-HP-GPIO-active-low-quirk-for-Hua.patch
+0057-drm-i915-scaler-Prune-YUV420-modes-against-the-max-source.patch

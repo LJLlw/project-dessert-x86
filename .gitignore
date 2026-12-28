@@ -40,6 +40,7 @@ __pycache__/
 /usb/firmware/intel/*
 /usb/firmware/iwlwifi-*
 /usb/firmware/ath3k-1.fw
+/usb/firmware/8EB4-*.bin
 !/usb/firmware/iwlwifi-9000-pu-b0-jf-b0-46.ucode
 
 # Built, or fetched from a release by build.sh
