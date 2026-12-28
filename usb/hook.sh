@@ -3739,12 +3739,18 @@ log "hook: suspend watchdog: $(dessert_suspend_watchdog /sys/module/pm/parameter
 # --- deep sleep (tested by tools/test_deep_sleep.sh) ---
 # DEEP_SLEEP in dessert.cfg (default 0): 1 = sleep in ACPI S3 ("deep": only the memory stays powered) where the firmware has it, instead of the
 # kernel's own choice, usually s2idle. It can save battery on a laptop that never reaches the deepest idle state in s2idle, but many recent
-# firmwares no longer test S3 and may not wake. 0 leaves the kernel's choice. $1 = the mode file, $2 = DEEP_SLEEP. Prints the result.
+# firmwares no longer test S3 and may not wake. 0 leaves the kernel's choice, but for laptops known to fail in S3 (below).
+# $1 = the mode file, $2 = DEEP_SLEEP. Prints the result.
 dessert_deep_sleep() {
   _ds=$(cat "$1" 2>/dev/null)
   [ -n "$_ds" ] || { echo "no sleep modes"; return 0; }
   # A laptop whose firmware makes S3 the kernel's choice, but does not wake from it properly (ThinkPad X13 Yoga Gen 2: no Bluetooth
   # afterwards, found by R3g1nald_C0pp3r). s2idle is always there.
+  # Their tests there: S3 aborts, kills Bluetooth and can stay black; s2idle slept 92 minutes for 1 % of the battery.
+  if [ "$2" = 0 ] && [ "$(cat "${DESSERT_DMI:-/sys/class/dmi/id}/product_version" 2>/dev/null)" = "ThinkPad X13 Yoga Gen 2" ]; then
+    echo s2idle > "$1" 2>/dev/null; echo "$(cat "$1" 2>/dev/null) (this model does not wake properly from deep sleep)"
+    return 0
+  fi
   if [ "$2" = light ]; then
     echo s2idle > "$1" 2>/dev/null; echo "$(cat "$1" 2>/dev/null) (DEEP_SLEEP=light)"
     return 0
