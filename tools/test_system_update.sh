@@ -667,6 +667,28 @@ check "report: bluetooth.txt has the link speed from the log, and nothing else o
 check "report: bluetooth.txt has no device name and no address" "! grep -qE 'earbuds|12:34:56' '$RB'"
 rm -rf "$T/rg/b" "$RO"/*; SU_LOGCAT=$T/rg/logcat SU_DUMPSYS=$T/rg/dumpsys RP --last 9 > /dev/null 2>&1; mkdir -p "$T/rg/b"; tar -C "$T/rg/b" -xzf "$RO"/*.tar.gz
 check "report: no bluetooth.txt in an automatic error report" "[ -z \"\$(find '$T/rg/b' -name bluetooth.txt)\" ]"
+check "report: no sound.txt in an automatic error report" "[ -z \"\$(find '$T/rg/b' -name sound.txt)\" ]"
+# sound, likewise only in a report a person sends: cards, USB streams, outputs; no Bluetooth device's name
+mkdir -p "$T/rg/asound/card1"; echo ' 1 [Dock           ]: USB-Audio - Logi Dock' > "$T/rg/asound/cards"; echo 046d:0af4 > "$T/rg/asound/card1/usbid"; echo 'Status: Running' > "$T/rg/asound/card1/stream0"
+cat > "$T/rg/dumpsys" <<'EOT'
+#!/bin/sh
+[ "$1" = media.audio_policy ] || exit 1
+echo '  1. Port ID: 2; "Logi Dock"; {AUDIO_DEVICE_OUT_USB_DEVICE, @:card=1;device=0}'
+echo '  2. Port ID: 9; "Jane earbuds"; {AUDIO_DEVICE_OUT_BLUETOOTH_A2DP, @:12:34:56:78:9a:bc}'
+echo '    Strategy(1001) Device Role(2) Devices(AUDIO_DEVICE_OUT_HDMI, @:)'
+echo '  unrelated line'
+EOT
+cat > "$T/rg/logcat" <<'EOT'
+#!/bin/sh
+echo '12-26 10:35:36.1 100 101 D DesktopAudioVolumeService: Added: name=Logi Dock, type=11, addr=card=1;device=0, isSink=true'
+echo '12-26 10:35:36.2 100 101 D DesktopAudioVolumeService: Added: name=Jane earbuds, type=8, addr=12:34:56:78:9a:bc, isSink=true'
+echo '12-26 10:35:36.3 100 101 E dras    : Build USB driver for direction: failed'
+echo '12-26 10:35:36.4 100 101 I other: private line'
+EOT
+rm -rf "$T/rg/b" "$RO"/*; SU_ASOUND=$T/rg/asound SU_LOGCAT=$T/rg/logcat SU_DUMPSYS=$T/rg/dumpsys RP > /dev/null 2>&1; mkdir -p "$T/rg/b"; tar -C "$T/rg/b" -xzf "$RO"/*.tar.gz; RB=$(ls -d "$T/rg/b"/dessert86-report-*)/system/sound.txt
+check "report: sound.txt has the cards, the USB device and its stream" "grep -q 'Logi Dock' '$RB' && grep -q '046d:0af4' '$RB' && grep -q 'Status: Running' '$RB'"
+check "report: sound.txt has the outputs and the sound service's USB errors, nothing else" "grep -q 'Device Role(2)' '$RB' && grep -q 'OUT_USB_DEVICE' '$RB' && grep -q 'Build USB driver' '$RB' && ! grep -qE 'unrelated|private line' '$RB'"
+check "report: sound.txt has no Bluetooth device's name and no address" "grep -q BLUETOOTH_A2DP '$RB' && ! grep -qE 'earbuds|12:34:56' '$RB'"
 check "report: SHA256SUMS matches" "(cd '$RX' && sha256sum -c --quiet SHA256SUMS)"
 check "report: the id stays the same next time" "RP > '$T/rg/r2' && [ \"\$(grep '^id=' '$T/rg/r1')\" = \"\$(grep '^id=' '$T/rg/r2')\" ]"
 printf '#!/bin/sh\necho "[    9.6] FAT-fs (sdq2): Volume was not properly unmounted. Some data may be corrupt. Please run fsck."\n' > "$T/rg/dmesg"; chmod +x "$T/rg/dmesg"
