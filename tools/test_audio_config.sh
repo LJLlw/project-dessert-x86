@@ -147,6 +147,17 @@ rm -f "$SPD/dsp.ini"; r=$(dessert_speaker_dsp loud "$ROOT/usb/audio" "$SPD" "$LA
 r=$(dessert_speaker_dsp bass "$ROOT/usb/audio" "$SPD" "HP EliteBook 840"); cmp -s "$SPD/dsp.ini" "$ROOT/usb/audio/dsp/laptop_bass.ini" && ok "a profile on any other laptop: laptop_bass.ini" || bad "other bass: $r"
 r=$(dessert_speaker_dsp auto "$ROOT/usb/audio" "$SPD" "Surface Laptop 3"); cmp -s "$SPD/dsp.ini" "$ROOT/usb/audio/dsp/laptop_balanced.ini" && ok "Surface Laptop 3, auto: laptop_balanced.ini" || bad "Surface Laptop 3: $r"
 rm -f "$SPD/dsp.ini"; r=$(dessert_speaker_dsp balanced /nowhere "$SPD" "HP EliteBook 840"); [ ! -e "$SPD/dsp.ini" ] && case "$r" in *"missing, nothing changed") true ;; *) false ;; esac && ok "a missing profile: nothing changed, logged" || bad "missing: $r"
+r=$(dessert_speaker_dsp movie "$ROOT/usb/audio" "$SPD" "$LAT"); cmp -s "$SPD/dsp.ini" "$ROOT/usb/audio/dsp/latitude_7320_movie.ini" && ok "movie on the 7320" || bad "7320 movie: $r"
+r=$(dessert_speaker_dsp music "$ROOT/usb/audio" "$SPD" "Surface Laptop, 7th Edition"); cmp -s "$SPD/dsp.ini" "$ROOT/usb/audio/dsp/laptop_music.ini" && ok "a profile that the Surface has no own file for: laptop_music.ini" || bad "surface music: $r"
+python3 - "$ROOT" <<'EOF' && ok "movie lifts quiet sounds by 7 dB and more, takes from loud ones; music lifts bass and treble; neither overdrives" || bad "levels of movie or music"
+import sys; r = sys.argv[1]; sys.path.insert(0, r + '/tools'); sys.dont_write_bytecode = True
+from speaker_dsp_levels import levels
+for start in 'laptop', 'latitude_7320':
+    m, u, b = (levels('%s/usb/audio/dsp/%s_%s.ini' % (r, start, p)) for p in ('movie', 'music', 'balanced'))
+    assert all(m[f][0] >= 7 and m[f][1] <= -4 for f in (400, 1000, 2000, 3000, 5000)), m
+    assert u[200][0] > u[1000][0] + 5 and u[10000][0] > u[1000][0] + 2, u
+    assert max(m['peak'], u['peak']) <= max(1, b['peak']), (m['peak'], u['peak'], b['peak'])
+EOF
 grep -q 'SPMSG=$(dessert_speaker_dsp "${SPEAKER_PROFILE:-auto}" $G/audio /tmp/dessert-audio/$AC ' "$ROOT/usb/hook.sh" && ok "hook.sh: speaker profile into the card's folder" || bad "hook.sh: speaker profile call"
 awk '/^CARD=\$\(dessert_audio_card\)/{on=1} on&&/^  else$/{e=NR} on&&/^  fi$/{f=NR} on&&/SPMSG=\$\(dessert_speaker_dsp/{s=NR; exit} END{exit !(s>f&&f>e&&e)}' "$ROOT/usb/hook.sh" && ok "hook.sh: also for a card with the usual id, PCH" || bad "hook.sh: no speaker profile for a PCH card"
 
