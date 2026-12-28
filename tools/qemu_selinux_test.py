@@ -57,6 +57,7 @@ def main():
     q.run(['cp', '--sparse=always', img, disk]); shutil.copy(os.path.join(a.usb, 'out', 'BOOTX64.EFI'), os.path.join(q.W, 'BOOTX64.EFI'))
     subprocess.run(['docker', 'run', '--rm', '-v', HERE + '/selinux_test:/s:ro', '-v', q.W + ':/o', 'dessert-kbuild', 'sh', '-c',
                     'gcc -static -nostdlib -Os -fno-stack-protector -fno-builtin -fno-tree-loop-distribute-patterns -o /o/as /s/as.c && gcc -static -s -Os -o /o/camchan /s/camchan.c && chown %d /o/as /o/camchan' % os.getuid()], check=True)
+    sys.path.insert(0, os.path.join(HERE, 'vulkan-test')); import yv12; yv12.build(q.W)
     want = 'Permissive' if a.off else 'Enforcing'
     d, cat = '/data/media/10/Download', 'cat /data/media/10/Download/%s.txt 2>&1' % t.NAME_
     den = open(os.path.join(q.W, 'denials.txt'), 'w')
@@ -84,6 +85,10 @@ def main():
             bridge = ' u:r:shell:s0' if a.off else ''   # the bridge's domain; Google's policy, which --off runs with, has no "dessert"
             c = g.sh('/data/local/tmp/camchan u:r:hal_camera_default:s0%s 2>&1' % bridge); ck('the camera service gets frames from our camera bridge', 'frames-ok' in c, c)
             c = g.sh('/data/local/tmp/camchan u:r:hal_sensors_default:s0%s 2>&1' % bridge); ck('another service %s' % ('gets them too (as today)' if a.off else 'does not'), ('frames-ok' in c) == a.off and ('Permission denied' in c) != a.off, c)
+            for f in ('yv12_test', 'yv12.spv'):
+                push(g, gzip.compress(open(os.path.join(q.W, f), 'rb').read()), '/data/local/tmp/%s.gz' % f)
+            c = g.sh('cd /data/local/tmp && gzip -dc yv12_test.gz > yv12_test; gzip -dc yv12.spv.gz > yv12.spv; chmod 755 yv12_test; ./yv12_test yv12.spv 2>&1; echo "result: $?"', 90)
+            print(c, flush=True); ck('a YV12 video frame can be drawn, colours right', 'YV12 WORKS' in c, c)
             c = g.sh('sh /data/local/tmp/rootchk.sh 2>&1', 90); print(c, flush=True)
             r = re.split(r'^== ', c, flags=re.M)
             root = next((x for x in r if x.startswith('root for the manager')), ''); other = next((x for x in r if x.startswith('root for another')), '')
