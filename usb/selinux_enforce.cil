@@ -100,6 +100,8 @@
 (allow init tmpfs (dir (relabelfrom)))
 ; hook.sh dessert_login_on_monitor: the patched copy of SystemUI is in the start-up memory disk (rootfs) and gets Google's label
 (allow init system_file (file (relabelto)))
+; hook.sh dessert_hwc: the same for the patched screen service
+(allow init hal_graphics_composer_default_exec (file (getattr relabelto)))
 (allow ueventd dev_type (chr_file (relabelto)))
 (allow aconfigd vfat (file (execute getattr map open read)))
 (allow aconfigd_mainline vfat (file (execute getattr map open read)))

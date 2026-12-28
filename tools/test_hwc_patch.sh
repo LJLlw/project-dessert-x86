@@ -26,6 +26,7 @@ mk; sed -i 's/^at 4/at 5/' "$G/patched/hwc-cleanup.patch"; dessert_hwc "$S"; che
 mk; rm "$G/patched/hwc-cleanup.patch"; dessert_hwc "$S"; check "no patch: Google's stays" same
 mk; : > "$T/nomount"; dessert_hwc "$S"; check "the copy cannot take its place: Google's stays" same
 check "called at every start, and the label is set early" 'grep -q "^dessert_hwc .*hwc3-service.drm$" "$H" && sed -n "/^on early-init/,/^$/p" "$H" | grep -q "^.DESSERT_HWC_RC$"'
+check "SELinux blocking lets init set that label" 'grep -q "^(allow init hal_graphics_composer_default_exec (file (.*relabelto" "$ROOT/usb/selinux_enforce.cil"'
 F=${1:-${DESSERT_HWC:-}}
 if [ -n "$F" ]; then
   mk; cp "$F" "$S"; cp "$P" "$G/patched/"; dessert_hwc "$S"; check "Google's own service: the patch applies" '[ "$(hash "$S")" = "$(sed -n "s/^new //p" "$P")" ]'
