@@ -92,6 +92,12 @@ def choose(files, links, names, starts):
     return {path for path in take if ' ' not in path}, missing
 
 
+def linked(links, starts):
+    """lines of firmware.txt with @: the links whose names start so -> {link: path}. Only the link's name is wanted then, not the file's own."""
+    begin = tuple(start[1:] for start in starts if start.startswith('@'))
+    return {link: path for link, path in links.items() if begin and link.startswith(begin)}
+
+
 def read_links(whence):
     """linux-firmware lists its links in the file WHENCE only: {link: path}, in its order"""
     links = {}
@@ -141,7 +147,8 @@ def linux_firmware(work, only_list):
     if not names:
         sys.exit(f'no modules in {modules}: build the kernel first')
     starts = [line for line in (ROOT / 'tools/firmware.txt').read_text().splitlines() if line and line[0] != '#']
-    take, missing = choose(files, links, names, starts)
+    only_links = linked(links, starts)
+    take, missing = choose(files, links, names, [start for start in starts if not start.startswith('@')])
     if only_list:
         print('\n'.join(sorted(take)))
     print(f'linux-firmware: {len(take)} files; it does not have {len(missing)} of the {len(names)} names in our modules', file=sys.stderr)
@@ -149,7 +156,7 @@ def linux_firmware(work, only_list):
         print('\n'.join('  ' + name for name in missing), file=sys.stderr)
         return None
     # by way of a sparse checkout git downloads them all at once; asked for paths, it would get them one by one
-    git(repo, 'sparse-checkout', 'set', '--no-cone', '--stdin', input=''.join('/' + re.sub(r'([\\*?\[])', r'\\\1', p) + '\n' for p in sorted(take)))
+    git(repo, 'sparse-checkout', 'set', '--no-cone', '--stdin', input=''.join('/' + re.sub(r'([\\*?\[])', r'\\\1', p) + '\n' for p in sorted(take | set(only_links.values()))))
     git(repo, 'checkout', '-q', '-f', 'HEAD')
 
     def place(path):
@@ -165,6 +172,9 @@ def linux_firmware(work, only_list):
     for link, target in links.items():
         if place(target).is_file() and not place(link).exists():
             copy(place(target), place(link))
+    for link, target in only_links.items():
+        if not place(link).exists():
+            copy(repo / target, place(link))
     return 'linux-firmware commit: ' + git(repo, 'rev-parse', 'HEAD').strip()
 
 

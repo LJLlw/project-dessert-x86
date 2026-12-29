@@ -98,11 +98,11 @@ fi
   printf '\nWARNING: Google'"'"'s system cannot start on this computer: its processor (%s) has no AVX2.\n' "$DETECTED_CPU_NAME"
 
 # ---- where it comes from. tools/build_windows.py and tools/publish_system_update.sh read these lines too
-REL=https://github.com/Stark869/project-dessert-x86/releases/download/modules-k136   # r38 = usb/modules of kernel #136 (6.18.70-dessert-whl)
-MODS=dessert86-modules-6.18.70-dessert-whl-r38.tar.xz;            MODS_SHA=b68e61a115dc9dd39f6d73501d912fac86c9d47b5583532137991d91fbdf0d63
-# Firmware r6 = r5 + Atheros Bluetooth (ar3k) and the speaker tuning of the HP OmniBook Ultra 14 (ti/audio/tas2783).
-REL_FW=https://github.com/Stark869/project-dessert-x86/releases/download/firmware-r7
-FW=dessert86-firmware-9a2a3333-sof2026.09.2-r7.tar.xz;      FW_SHA=ecc41c5997455bbab6f925b23bb0536024bf77748822d98aae8661e99352c314
+REL=https://github.com/Stark869/project-dessert-x86/releases/download/modules-k136   # r39 = usb/modules of kernel #136 (6.18.70-dessert-whl)
+MODS=dessert86-modules-6.18.70-dessert-whl-r39.tar.xz;            MODS_SHA=dc38e309e0965b7ecfb5966bf5c49063f1d923fe55dfd64e374112ebee4dac4a
+# Firmware r8 = r7 + the sensor hub firmware of Dell, HP and Lenovo laptops with Lunar and Panther Lake (usb/firmware/intel/ish).
+REL_FW=https://github.com/Stark869/project-dessert-x86/releases/download/firmware-r8
+FW=dessert86-firmware-9a2a3333-sof2026.09.2-r8.tar.xz;      FW_SHA=3143401b43f9117e204b7da33c0eb71e5c9214f39623f3c32ff85a667778d71e
 # Intel IPU6 camera firmware (not in the firmware tarball above): same pin as tools/fetch_firmware.py and check_camera_payload.sh.
 CAM_FW_URL=https://raw.githubusercontent.com/intel/ipu6-camera-bins/30e87664829782811a765b0ca9eea3a878a7ff29/lib/firmware/intel/ipu/ipu6_fw.bin
 CAM_FW_SHA=70cbe88d075dc03938a94a897912409c5fdd56dc987b3db2a9a2a867bb2f5f99
