@@ -55,6 +55,12 @@ and kept outside the repo).
 To confirm it loaded: LSPosed log, or `logcat -s AppCastBridge` on the phone, should show
 `hooked ... AttestationVerifier` and, on pairing, a line accepting the laptop.
 
+## Versions
+
+- **1.1**: version 1.0 stopped with `NoSuchMethodError: ... XposedBridge.log` as soon as it was loaded, on every phone. Also gives the right
+  answer on newer Android versions, where the number for "accepted" is 0 and no longer 1, and leaves the check behind this one alone, because
+  other features use it.
+
 ## It is not tested on hardware
 
 There is no rooted phone in this project's test setup, and App Cast cannot be exercised in

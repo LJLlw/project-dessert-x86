@@ -29,9 +29,16 @@ import de.robv.android.xposed.callbacks.XC_LoadPackage;
 public final class AppCastBridge implements IXposedHookLoadPackage {
     private static final String TAG = "AppCastBridge";
 
+    /** The number for "accepted" on this Android. */
+    private static volatile int accepted;
+
     @Override
     public void handleLoadPackage(XC_LoadPackage.LoadPackageParam lp) {
         if (lp == null || !"android".equals(lp.packageName)) return;   // system_server only
+
+        Class<?> manager = XposedHelpers.findClassIfExists(
+                "android.security.attestationverification.AttestationVerificationManager", lp.classLoader);
+        accepted = manager == null ? 0 : HookPolicy.acceptedCode(manager);
 
         int hooked = 0;
         for (String className : HookPolicy.TARGET_CLASSES) {
@@ -47,6 +54,7 @@ public final class AppCastBridge implements IXposedHookLoadPackage {
                     XposedBridge.log(TAG + ": could not hook " + className + "#" + m.getName() + ": " + t);
                 }
             }
+            if (hooked > 0) break;
         }
         XposedBridge.log(TAG + ": " + (hooked > 0
                 ? hooked + " attestation check(s) neutralised; a Dessert laptop can now pair for App Cast"
@@ -66,7 +74,7 @@ public final class AppCastBridge implements IXposedHookLoadPackage {
                         + "); overriding to accept");
             }
             Class<?> ret = (m instanceof Method) ? ((Method) m).getReturnType() : void.class;
-            if (HookPolicy.overridesResult(ret)) param.setResult(HookPolicy.successResult(ret));
+            if (HookPolicy.overridesResult(ret)) param.setResult(HookPolicy.successResult(ret, accepted));
             // A void method that no longer throws has already succeeded; an object-returning one is left untouched.
         }
     };

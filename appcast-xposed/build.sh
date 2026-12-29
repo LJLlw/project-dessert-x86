@@ -15,7 +15,7 @@ set -eu
 HERE=$(cd "$(dirname "$0")" && pwd)
 ROOT=$(cd "$HERE/.." && pwd)
 API=${API:-35}; MIN_SDK=30
-VERSION_CODE=${VERSION_CODE:-1}; VERSION_NAME=${VERSION_NAME:-1.0}
+VERSION_CODE=${VERSION_CODE:-2}; VERSION_NAME=${VERSION_NAME:-1.1}
 OUT=$ROOT/build/appcast-xposed
 APK=${APK_OUT:-$OUT/appcast-dessert.apk}
 TESTKEY=0; [ "${1:-}" = --test-key ] && TESTKEY=1
