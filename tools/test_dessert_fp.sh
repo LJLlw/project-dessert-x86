@@ -138,6 +138,13 @@ printf '%s\n' "$RC" | grep -q '^service dessert_fp /postinstall/dessert/dessert_
   printf '%s\n' "$RC" | grep -q 'exact USB sensor 27c6:6f94' \
   && ok "Goodix 27c6:6f94 (MagicBook 14 2026) selects the same HAL" || bad "Goodix 6f94 selection"
 
+printf '633c\n' > "$W/usb/1-1/idProduct"
+run_service default | grep -q 'exact USB sensor 27c6:633c' && ok "Goodix 27c6:633c (XPS 13 9350) selects the same HAL" || bad "Goodix 633c selection"
+# hook.sh must offer the HAL exactly the models the HAL itself knows (goodix.h), and dessert_fp_533c its own
+have=$(sed -n '/^dessert_goodix_fp()/,/^}/p' "$ROOT/usb/hook.sh" | grep -o '27c6:[0-9a-f]*' | sed 's/.*://' | grep -v 533c | sort)
+want=$( { echo 6384; echo 6f94; sed -n '/goodix_family\[\] = {/,/^}/p' "$ROOT/fingerprint/goodix.h" | grep -o '0x[0-9a-f]*' | sed 's/0x//'; } | sort)
+[ -n "$want" ] && [ "$have" = "$want" ] && ok "hook.sh and goodix.h list the same $(echo "$want" | wc -l) Goodix models" || bad "Goodix models differ: hook.sh '$have', goodix.h '$want'"
+
 # FocalTech: PRODUCT, and whether the service is made
 echo 2808 > "$W/usb/1-1/idVendor"
 for reader in a99a:yes 6553:yes a999:no; do

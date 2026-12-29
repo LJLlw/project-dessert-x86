@@ -21,6 +21,26 @@
 #define GOODIX_VID 0x27c6
 #define GOODIX_PID 0x6384
 #define GOODIX_PID_MAJESTIC 0x6f94
+
+/*
+ * More models of the same family: the same commands on the same USB endpoints, and 12 touches to learn a finger (which model needs how many:
+ * libfprint's list; those with 8 or 17 are left out, our enrollment is made for 12). 633c is in the XPS 13 9350. None of these was tried here.
+ */
+static const uint16_t goodix_family[] = {
+	0x6014, 0x6090, 0x6092, 0x6094, 0x609a, 0x609c, 0x60a2, 0x60a4, 0x60bc, 0x60c2,
+	0x6304, 0x631c, 0x633c, 0x634c, 0x6382, 0x639c, 0x63ac, 0x63bc, 0x63cc, 0x6496,
+	0x650a, 0x650c, 0x6582, 0x659a, 0x65ba, 0x6890, 0x6984, 0x6a94,
+};
+
+static inline bool goodix_known_pid(uint16_t pid)
+{
+	if (pid == GOODIX_PID || pid == GOODIX_PID_MAJESTIC)
+		return true;
+	for (size_t i = 0; i < sizeof(goodix_family) / sizeof(goodix_family[0]); i++)
+		if (pid == goodix_family[i])
+			return true;
+	return false;
+}
 #define GOODIX_EP_OUT 0x01
 #define GOODIX_EP_IN 0x83
 #define GOODIX_USB_BULK 0xc0185502
@@ -155,7 +175,7 @@ static inline bool goodix_probe_node(const char *path, uint16_t *pid)
 	    (descriptor[8] | (uint16_t)descriptor[9] << 8) != GOODIX_VID)
 		return false;
 	dpid = (uint16_t)(descriptor[10] | (uint16_t)descriptor[11] << 8);
-	if (dpid != GOODIX_PID && dpid != GOODIX_PID_MAJESTIC)
+	if (!goodix_known_pid(dpid))
 		return false;
 	*pid = dpid;
 	return true;
@@ -459,10 +479,10 @@ static inline int goodix_open_once(struct goodix *s)
 		GOODIX_LOGW("Goodix configuration status 0x%02x (continuing, as libfprint does)",
 			    response.result);
 	if (response.len >= 2)
-		GOODIX_LOGI("Goodix 27c6:6384 firmware %.8s ready, max stored prints %u",
-			    s->fw_version, (unsigned int)response.data[1]);
+		GOODIX_LOGI("Goodix 27c6:%04x firmware %.8s ready, max stored prints %u",
+			    s->pid, s->fw_version, (unsigned int)response.data[1]);
 	else
-		GOODIX_LOGI("Goodix 27c6:6384 firmware %.8s ready", s->fw_version);
+		GOODIX_LOGI("Goodix 27c6:%04x firmware %.8s ready", s->pid, s->fw_version);
 	s->slept_ref = GOODIX_SLEPT_NS();
 	return 0;
 fail:
