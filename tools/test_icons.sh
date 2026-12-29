@@ -54,6 +54,8 @@ ic watch
 is "watch: two tries before the unlock, one run, and one for two changes in a row" "$(grep -c render "$T/calls") $(grep -c apply "$T/calls")" "4 2"
 mkdir "$T/d/lock"; echo 999999999 > "$T/d/lock/pid"; go 0 0
 is "a lock left by a program that is gone" "$(ic sync 10 | head -n 1)" "pack=com.pack.a"
+mkdir "$T/d/lock"; echo another-start > "$T/d/lock/boot"; echo $$ > "$T/d/lock/pid"; go 0 0
+is "a lock from before a restart, its number taken by another program" "$(ic sync 10 | head -n 1)" "pack=com.pack.a"
 
 sed -n '/^# --- icons service/,/^# --- end icons service ---/p' "$U/hook.sh" > "$T/f.sh"; . "$T/f.sh"; G=$T/none; dessert_icons_rc
 is "hook: no files, no service" "$DESSERT_ICONS_RC$DESSERT_ICONS_START" ""

@@ -18,6 +18,7 @@ What had to be found out (Googlebook OS build 17068098):
   or older are not checked, so ours belong to `com.android.cts.ctsshim`. Only root may do that.
 * The launcher reloads an icon when its package changed. The tool sets one activity of the app to "enabled" and back to its default; the launcher
   and the app keep running.
+* `idmapd` may read pictures of the SELinux type `apk_tmp_file`, not `shell_data_file`. Refused, it only says `commit failed`; nothing is logged.
 * The daily account is user 10.
 
 Tests: `sh tools/test_icons.sh` (no Android needed), `tools/qemu_icons_test.py TREE` (whole system, with the pack in `tests/icon-pack`).

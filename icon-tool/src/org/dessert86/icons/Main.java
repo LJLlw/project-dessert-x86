@@ -342,7 +342,7 @@ public final class Main {
         Map<String, Plan.App> old = Plan.read(readText(state));
         StringBuilder now = new StringBuilder();
         Set<String> changed = new HashSet<>();
-        int on = 0, not = 0;
+        int on = 0, not = 0, refused = 0;
         // Android lost an overlay we made earlier, and its pictures are gone: the caller has to render everything again
         for (Plan.App app : plan.values()) {
             Plan.App was = old.get(app.pkg);
@@ -369,6 +369,7 @@ public final class Main {
                         System.out.println("  " + app.pkg + " (" + owner + "): " + x);
                     }
                 }
+                if (!done) refused++;
                 changed.add(app.pkg);
             }
             if (done) on++; else { not++; app.swaps.clear(); System.out.println("  kept: " + app.pkg); }
@@ -383,6 +384,11 @@ public final class Main {
         Files.write(part.toPath(), now.toString().getBytes(StandardCharsets.UTF_8));
         if (!part.renameTo(state)) throw new Exception("cannot write " + state);
         refresh(pm, changed);
+        if (on == 0 && refused > 1) {                                  // not the apps' fault: forget it, so that the next run tries again
+            Files.write(state.toPath(), new byte[0]);
+            System.out.println("Android refused all the icons.");
+            return 1;
+        }
         System.out.println("icons=" + on + "\nkept=" + not + "\nchanged=" + changed.size());
         return 0;
     }

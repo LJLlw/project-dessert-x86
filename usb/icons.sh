@@ -12,6 +12,7 @@ IC_D=${DESSERT_ICONS_DIR:-/data/misc/dessert86/icons}
 IC_W=${DESSERT_ICONS_WORK:-/data/local/tmp/dessert-icons}
 IC_WAIT=${DESSERT_ICONS_WAIT:-10}      # seconds between tries before the first unlock
 IC_QUIET=${DESSERT_ICONS_QUIET:-4}     # seconds without another change before the icons are looked at
+IC_BOOT=$(cat /proc/sys/kernel/random/boot_id 2>/dev/null)
 umask 077
 
 ic_die() { echo "$*"; exit 1; }
@@ -22,11 +23,12 @@ ic_lock() {
   _i=0
   until mkdir "$IC_D/lock" 2>/dev/null; do
     _p=$(cat "$IC_D/lock/pid" 2>/dev/null)
+    [ "$(cat "$IC_D/lock/boot" 2>/dev/null)" = "$IC_BOOT" ] || _p=${_p:+gone}      # from before a restart: the number may be another program's now
     if [ -z "$_p" ] && [ $_i -gt 5 ] || { [ -n "$_p" ] && [ ! -d "/proc/$_p" ]; }; then rm -rf "$IC_D/lock"; continue; fi
     _i=$((_i + 1)); [ $_i -gt 120 ] && ic_die "another change is still running"
     sleep 1
   done
-  echo $$ > "$IC_D/lock/pid"; IC_LOCKED=1
+  echo "$IC_BOOT" > "$IC_D/lock/boot"; echo $$ > "$IC_D/lock/pid"; IC_LOCKED=1
 }
 ic_end() { [ -n "$IC_LOCKED" ] && rm -rf "$IC_D/lock" "$IC_W"; }
 trap ic_end EXIT
@@ -44,6 +46,8 @@ ic_run() { # USER PACK: render, then apply. 3 = the user has not unlocked yet
   [ -f "$IC_D/state.$1" ] && cp "$IC_D/state.$1" "$IC_W/state.txt" && chmod 644 "$IC_W/state.txt"
   chown -R 2000:2000 "$IC_W"
   ic_tool render "$1" "$2" "$IC_W" || return $?
+  # Android's idmap service may read files of this type only; as shell_data_file it refuses them ("commit failed") when SELinux blocks
+  chcon -R u:object_r:apk_tmp_file:s0 "$IC_W" 2>/dev/null
   ic_tool apply "$1" "$IC_W" "$IC_D/state.$1"
 }
 

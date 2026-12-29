@@ -100,6 +100,8 @@ def main():
         out = g.sh(IC + 'set 10 ' + PACK + '; echo exit=$?', 120)
         n = int(value(out, 'icons') or 0)
         check('use it: icons for at least 14 apps', value(out, 'exit') == '0' and n >= 14, out + g.sh('cat /data/misc/dessert86/icons/last.10'))
+        g.sh('mkdir /data/misc/dessert86/icons/lock; echo old > /data/misc/dessert86/icons/lock/boot; echo 1 > /data/misc/dessert86/icons/lock/pid')
+        check('a lock from before a restart does not stop it', value(g.sh(IC + 'set 10 ' + PACK, 60), 'icons') == str(n))
         check('one overlay for each', icons(g) == n, icons(g))
         time.sleep(6)
         after = purple(g, 'after')
