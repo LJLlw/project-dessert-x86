@@ -1786,6 +1786,8 @@ dessert_apps_rc() {
 # for the installed app (apps_install.sh installs it from apps/dessert-gamebar.apk). dessert_gamebar_prep (root, oneshot) copies
 # the APK to /data/dessert-gamebar/helper.apk and starts dessert_gamebar, which runs the helper from that copy and is restarted by
 # init. GAMEBAR=0 in dessert.cfg: no helper (the bar still works, game keys do not). No "$" in these .rc lines.
+# init starts a shell, and that the helper: Zygisk Next (a KernelSU module) takes over every app_process that init itself starts, because that is
+# normally Android's zygote. It took the helper too, which then crashed every 10 seconds (report a4e76ed7, 2026-12-29).
 dessert_gamebar_rc() {
   DESSERT_GAMEBAR_RC=; DESSERT_GAMEBAR_START=
   [ -f "$G/apps/dessert-gamebar.apk" ] && [ -f "$G/gamebar_prep.sh" ] || return 0
@@ -1797,7 +1799,7 @@ dessert_gamebar_rc() {
     oneshot
     disabled
 
-service dessert_gamebar /system/bin/app_process -Djava.class.path=/data/dessert-gamebar/helper.apk /system/bin --nice-name=dessert_gamebar org.dessert86.gamebar.helper.HelperMain
+service dessert_gamebar /system/bin/sh -c \"exec /system/bin/app_process -Djava.class.path=/data/dessert-gamebar/helper.apk /system/bin --nice-name=dessert_gamebar org.dessert86.gamebar.helper.HelperMain\"
     user shell
     group shell input
     seclabel u:r:shell:s0
@@ -1841,7 +1843,8 @@ dessert_touchpad_lines() {
   esac
 }
 
-# USB match-on-chip fingerprint sensors dessert_fp drives: Goodix 27c6:6384 and 27c6:6f94 (MagicBook 14 2026, same protocol),
+# USB match-on-chip fingerprint sensors dessert_fp drives: Goodix 27c6:6384, 27c6:6f94 (MagicBook 14 2026) and the
+# other models that speak the same protocol and learn a finger in 12 touches (as fingerprint/goodix.h; 633c = XPS 13 9350; only 6384 and 6f94 were tried),
 # FocalTech 2808:a99a and 2808:6553 (Galaxy Book4) (focaltech.h); Validity/Synaptics 9x 138a:0090/0092/0097/009d, 06cb:009a (validity.h, ThinkPad T470-era; 0092 = HP);
 # Synaptics Prometheus 06cb:00c4 runs dessert_fp_syna (synaptics.h); Goodix 27c6:533c (XPS 13 9310, host-side matching)
 # runs dessert_fp_533c (fingerprint/gm168sec, Milan matcher); Broadcom ControlVault 3 0a5c:5843 (Latitude 5420) runs dessert_fp_cv3
@@ -1851,7 +1854,10 @@ dessert_goodix_fp() {
   for d in ${USBDEVS:-/sys/bus/usb/devices}/*; do
     _gfp="$(cat "$d/idVendor" 2>/dev/null):$(cat "$d/idProduct" 2>/dev/null)"
     case "$_gfp" in
-      27c6:6384|27c6:6f94|27c6:533c|2808:a99a|2808:6553|06cb:00c4|0a5c:5843|138a:0090|138a:0092|138a:0097|138a:009d|06cb:009a) echo "$_gfp"; return ;;
+      27c6:6014|27c6:6090|27c6:6092|27c6:6094|27c6:609a|27c6:609c|27c6:60a2|27c6:60a4|27c6:60bc|27c6:60c2|\
+      27c6:6304|27c6:631c|27c6:633c|27c6:634c|27c6:6382|27c6:6384|27c6:639c|27c6:63ac|27c6:63bc|27c6:63cc|\
+      27c6:6496|27c6:650a|27c6:650c|27c6:6582|27c6:659a|27c6:65ba|27c6:6890|27c6:6984|27c6:6a94|\
+      27c6:6f94|27c6:533c|2808:a99a|2808:6553|06cb:00c4|0a5c:5843|138a:0090|138a:0092|138a:0097|138a:009d|06cb:009a) echo "$_gfp"; return ;;
     esac
   done
 }
@@ -2247,7 +2253,7 @@ on property:sys.boot_completed=1
         fi
         log "hook: fingerprint: starting $FPBIN for $FPDEV${FPARGS:+ ($FPARGS)}"
       else
-        log "hook: fingerprint: no supported sensor (Goodix 27c6:6384/6f94, FocalTech 2808:a99a/6553, Synaptics 06cb:00c4, Goodix 533c, ControlVault 0a5c:5843, Validity 9x); CrosFP left as-is"
+        log "hook: fingerprint: no supported sensor (Goodix 27c6:6384 and its family, FocalTech 2808:a99a/6553, Synaptics 06cb:00c4, Goodix 533c, ControlVault 0a5c:5843, Validity 9x); CrosFP left as-is"
       fi
     else
       log "hook: fingerprint: $FPBIN binary missing; CrosFP left as-is"
@@ -3002,6 +3008,8 @@ dessert_slow_disk "$(awk -v g="$G/" 'index(g, $2 "/") == 1 && $1 ~ /^\/dev\// { 
   [ "${LOGCAT_FULL:-0}" = 1 ] || echo "log.tag.android.hardware.wifi-service=INFO"
   # Read by optimize.sh (dessert_cpu_power): keep the CPU at "performance" after boot.
   if [ "${CPUPERF:-0}" = 1 ]; then echo "ro.dessert.cpu_performance=1"; fi
+  # Read by optimize.sh (dessert_device_power): DEVICE_POWER_SAVING=1 lets the other parts of the laptop sleep while nobody uses them.
+  [ "${DEVICE_POWER_SAVING:-0}" = 1 ] && echo "ro.dessert.device_power_saving=1"
   # Read by optimize.sh (dessert_touchpad_defaults): TOUCHPAD_DEFAULTS=0 keeps Google's touchpad defaults.
   [ "${TOUCHPAD_DEFAULTS:-1}" = 0 ] && echo "ro.dessert.touchpad_defaults=0"
   # Read by optimize.sh (dessert_quiet_shutdown): "Legacy boot screen" off also keeps the shutdown free of text.

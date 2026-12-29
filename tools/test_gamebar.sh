@@ -23,8 +23,8 @@ unset GAMEBAR; mv "$G/gamebar_prep.sh" "$T/x"; : > "$T/log"; dessert_gamebar_rc
 mv "$T/x" "$G/gamebar_prep.sh"; : > "$T/log"; dessert_gamebar_rc
 printf '%s\n' "$DESSERT_GAMEBAR_RC" > "$T/rc"
 grep -q '^service dessert_gamebar_prep /postinstall/busybox sh /postinstall/dessert/gamebar_prep.sh /postinstall/dessert 5$' "$T/rc" \
-  && grep -q '^service dessert_gamebar /system/bin/app_process -Djava.class.path=/data/dessert-gamebar/helper.apk /system/bin --nice-name=dessert_gamebar org.dessert86.gamebar.helper.HelperMain$' "$T/rc" \
-  && ok "two services: prep and the helper from /data/dessert-gamebar/helper.apk" || bad "rc: $(cat "$T/rc")"
+  && grep -q '^service dessert_gamebar /system/bin/sh -c "exec /system/bin/app_process -Djava.class.path=/data/dessert-gamebar/helper.apk /system/bin --nice-name=dessert_gamebar org.dessert86.gamebar.helper.HelperMain"$' "$T/rc" \
+  && ok "two services: prep, and the helper from /data/dessert-gamebar/helper.apk through a shell (Zygisk Next takes what init starts itself)" || bad "rc: $(cat "$T/rc")"
 [ "$(grep -c '^service ' "$T/rc")" = 2 ] && [ "$(grep -c '^    seclabel ' "$T/rc")" = 2 ] && ok "each service has a seclabel" || bad "seclabels"
 sed -n '/^service dessert_gamebar /,/^$/p' "$T/rc" > "$T/helper"
 grep -q '^    user shell$' "$T/helper" && grep -q '^    group shell' "$T/helper" && ok "helper runs as user shell, group shell" || bad "helper user: $(cat "$T/helper")"

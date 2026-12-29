@@ -154,6 +154,37 @@ dessert_cpu_limits_epp() { # EPP: POWER_MODE has just set it for every CPU. Keep
     dessert_cpu_limits force
 }
 # --- end cpu limits ---
+# --- device power saving (tested by tools/test_device_power.sh) ---
+# DEVICE_POWER_SAVING=1 (ro.dessert.device_power_saving): what sits around the processor may sleep while nobody uses it. Until the next start.
+#   PCI Express links   the kernel's deepest policy. Each link still only does what both of its ends say they can.
+#   PCI devices         "auto": a device sleeps when its driver says that it is idle.
+#   built-in USB        the same, for what the firmware calls "fixed". What you plug in stays awake.
+# Left alone: ath11k Wi-Fi, which loses its connection then (hook.sh dessert_ath11k_wifi_tuning); graphics, USB controllers and bridges, for
+# which the kernel or the driver has chosen already; keyboards, mice, touchscreens (the first touch would be lost) and disks on USB.
+# One line in the kernel log. DEVSYS= and KMSG= are for tests.
+dessert_device_power() {
+    _ds=${DEVSYS:-/sys}; _np=0; _nu=0
+    _pol=$_ds/module/pcie_aspm/parameters/policy
+    # (a BIOS can forbid it: then the kernel refuses)
+    { echo powersupersave > "$_pol"; } 2>/dev/null
+    _link=$(sed 's/.*\[\(.*\)\].*/\1/' "$_pol" 2>/dev/null)
+    for _d in "$_ds"/bus/pci/devices/*; do
+        [ -e "$_d/driver" ] || continue
+        case "$(readlink "$_d/driver")" in */ath11k_pci) continue;; esac
+        case "$(cat "$_d/class" 2>/dev/null)" in 0x03*|0x06*|0x0c03*|'') continue;; esac
+        [ "$(cat "$_d/power/control" 2>/dev/null)" = on ] || continue
+        { echo auto > "$_d/power/control"; } 2>/dev/null && _np=$((_np + 1))
+    done
+    for _d in "$_ds"/bus/usb/devices/*; do
+        [ "$(cat "$_d/removable" 2>/dev/null)" = fixed ] || continue
+        [ "$(cat "$_d/power/control" 2>/dev/null)" = on ] || continue
+        # 03 input, 08 storage, 09 hub
+        case " $(cat "$_d/bDeviceClass" "$_d"/*:*/bInterfaceClass 2>/dev/null | tr '\n' ' ')" in *" 03 "*|*" 08 "*|*" 09 "*) continue;; esac
+        { echo auto > "$_d/power/control"; } 2>/dev/null && _nu=$((_nu + 1))
+    done
+    echo "dessert-device-power: PCI Express links: ${_link:-no switch}; may sleep now: $_np PCI and $_nu built-in USB devices" > "${KMSG:-/dev/kmsg}" 2>/dev/null
+}
+# --- end device power saving ---
 # --- power mode (tested by tools/test_power.sh) ---
 # The laptop's own power/fan modes (the kernel's platform profile: dell-pc on Dell, thinkpad_acpi, hp-wmi, asus-wmi...), as
 # Windows' vendor tools switch them. Google's power HAL sends Battery Saver and its boosts to an Intel "SoC slider" (property
@@ -487,6 +518,7 @@ case "$(getprop ro.dessert.cpu_performance)" in
     1) dessert_cpu_power performance;;
     *) dessert_cpu_power guard;;
 esac
+[ "$(getprop ro.dessert.device_power_saving)" != 1 ] || dessert_device_power
 dessert_touchpad_defaults
 dessert_battery_apps
 dessert_quiet_shutdown

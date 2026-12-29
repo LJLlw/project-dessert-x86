@@ -85,7 +85,7 @@ dessert_load_soundwire_codecs() {
   DESSERT_SDW_REQ=1
   # shared: serial-multi-instantiate; then Cirrus on SPI, Realtek speakers (rt13xx) and headset chips (rt7xx) on SoundWire
   if modprobe -a -q serial-multi-instantiate snd-hda-scodec-cs35l41-spi \
-       snd-soc-rt1316-sdw snd-soc-rt1320-sdw \
+       snd-soc-rt1316-sdw snd-soc-rt1318-sdw snd-soc-rt1320-sdw \
        snd-soc-rt711-sdca snd-soc-rt715-sdca snd-soc-rt721-sdca 2>/dev/null; then
     log "hwdetect: SoundWire codec modules requested ($1)"
   else
