@@ -134,8 +134,8 @@ def main():
     if g.up and not fails:
         if LAUNCHER not in g.sh('dumpsys window | grep mCurrentFocus'):
             check('login page: the watcher waits', g.sh('getprop init.svc.dessert_icons') == 'running', g.sh('getprop init.svc.dessert_icons'))
-            g.sh('input tap 640 365')                  # the only user, no PIN
-        g.wait('dumpsys window | grep mCurrentFocus', LAUNCHER, 120)
+            until(lambda: g.sh('input tap 640 365; sleep 6; dumpsys window | grep mCurrentFocus').count(LAUNCHER) > 0, 150)   # the only user, no PIN
+        check('logged in', g.wait('dumpsys window | grep mCurrentFocus', LAUNCHER, 60))
         time.sleep(15)
         check('second start: every icon is still there', icons(g) == n, icons(g))
         check('and on the screen', purple(g, 'second') > 500)
