@@ -79,7 +79,7 @@ mkdir -p "$T/sys/bus/i2c/devices/i2c-OVTI02C1:00-VCM"; report
 
 # 8. Jasper Lake and Lunar Lake: said plainly that there is no pack.
 reset; pci 0000:00:05.0 4e19 intel-ipu6; report; has "no Jasper Lake build" && ok "Jasper Lake: no pack, said so" || bad "jsl: $(cat "$T/out")"
-reset; pci 0000:00:05.0 645d; report; has "IPU7 (Lunar/Panther Lake)" && has "driver none" && ok "Lunar Lake: IPU7, not in this pack" || bad "lnl: $(cat "$T/out")"
+reset; pci 0000:00:05.0 645d; report; has "IPU7 (Lunar/Panther Lake): the front camera runs through Dessert's own program" && has "driver none" && ok "Lunar Lake: IPU7, our own program" || bad "lnl: $(cat "$T/out")"
 
 # 9. Records (for the camera launcher): one per sensor, 9 fields.
 reset; pci 0000:00:05.0 465d intel-ipu6; sensor OVTI02C1 ov02c10 front "ov02c10 3-0036"

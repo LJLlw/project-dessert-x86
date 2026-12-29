@@ -59,6 +59,24 @@ is "with its descriptors" $? 0
 is "the program is started" "$(grep '^nohup' "$T/calls")" "nohup $D/surface/surface-webcam $R/dev/media0 $R/dev/video0 $R/dev/video42"
 is "the camera services start again, last" "$(tail -1 "$T/calls")" "killall -9 android.hardware.camera.provider-usb-service.android-desktop cameraserver"
 
+# any other laptop with an IPU7
+ipu7() { # ipu7 MODEL FOUND
+  new "$1"; mkdir -p "$R/sys/bus/pci/devices/0000:00:05.0"; echo pci:v00008086d0000${3:-645D}sv00001028sd00000CB9bc04sc80i00 > "$R/sys/bus/pci/devices/0000:00:05.0/modalias"
+  printf '#!/bin/sh\necho "program $*" >> $T/calls\nexit %s\n' $2 > "$D/surface/surface-webcam"; chmod +x "$D/surface/surface-webcam"
+}
+started() { grep '^nohup' "$T/calls" | sed "s#$R##g; s#.*/surface-webcam ##"; }
+ipu7 "XPS 13 9350" 0; echo CAMERA=1 > "$D/dessert.cfg"; go
+is "another laptop with Lunar Lake: the program looks first, then starts" "$? $(head -1 "$T/calls") $(started)" "0 program find auto /dev/video42"
+is "and Android gets its webcam" "$(grep -c '^mount' "$T/calls") $(tail -1 "$T/calls" | cut -d' ' -f1)" "1 killall"
+ipu7 "Panther Lake laptop" 0 B05D; echo CAMERA_IPU7=turned > "$D/dessert.cfg"; go
+is "CAMERA_IPU7=turned" "$(started)" "auto /dev/video42 turned"
+ipu7 "XPS 13 9350" 0; echo CAMERA_IPU7=0 > "$D/dessert.cfg"; go; is "CAMERA_IPU7=0: nothing" "$?$(cat "$T/calls" "$T/out")" 0
+ipu7 "USB webcam only" 2; go; is "no sensor it knows: it says so, nothing starts" "$? $(calls) $(grep -c 'no camera for this program' "$T/out")" "0 program 1"
+ipu7 "XPS 13 9350" 0; rm "$R/dev/media0"; go; is "no camera interface there: nothing" "$?$(cat "$T/calls" "$T/out")" 0
+ipu7 "XPS 13 9350" 0; mkdir -p "$D/logs/boot-7"; go
+is "the log is with the others of this boot" "$(cat "$T/out")$(tail -1 "$D/logs/boot-7/surface-camera.txt")" "surface-camera: started"
+
+new "Surface Laptop, 7th Edition"; go
 echo "x /sys/devices/virtual/video4linux/video42 ext4 rw 0 0" > "$R/proc/mounts"; : > "$T/running"; : > "$T/calls"; go
 is "a second time: no second module, mount or program" "$(calls)" "chcon chown killall"
 

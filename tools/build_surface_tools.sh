@@ -4,7 +4,7 @@
 #
 #   iptsd     usb/surface/iptsd and iptsd-check-device: touch. Committed, so commit them again after a change here.
 #   tinymix   usb/audio/tinymix: reads and sets the sound card's controls, for audio/mixdiag.sh. Not committed.
-#   webcam    usb/surface/surface-webcam: the Laptop 7's camera, from kernel/surface_webcam. Not committed.
+#   webcam    usb/surface/surface-webcam: cameras on Lunar and Panther Lake, from kernel/surface_webcam. Committed too.
 #
 # Needs docker; loads Debian packages and the sources below from github.com (a few hundred MB).
 set -eu
