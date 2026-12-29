@@ -38,7 +38,7 @@ start "shown again" "hide_appcast=0" "" 3
 start "and then left alone" "hide_appcast=0" "" 0
 start "hidden once more" "hide_appcast=1" "$CAST"
 # who answers a tap on a phone's notification stays, but not when it shows an icon
-R=com.google.ambient.streaming/com.google.ambient.streaming.multidevicesync.appcast.receiver
+R=com.google.ambient.streaming/.multidevicesync.appcast.receiver   # Android prints the short form
 echo "$R.launcher.RemoteAppsLauncherActivity" > "$T/icons"; echo "  $R.launcher.AppCastTrampolineActivity" > "$T/tap"
 start "the entry for a notification stays" "" "10:RemoteAppListActivity 10:RemoteAppsLauncherActivity" 3
 grep -q -- '--query-flags 512 --user 10 -a com.google.ambient.streaming.multidevicesync.appcast.ACTION_LAUNCH_APP_CAST -p com.google.ambient.streaming$' "$T/cmd" || { echo "FAIL not asked for it"; bad=1; }
