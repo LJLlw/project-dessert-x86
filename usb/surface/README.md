@@ -10,7 +10,10 @@ computer that is not meant they end by themselves.
 |---|---|
 | `iptsd-surface-laptop-1.conf` | Laptop 1 |
 | `iptsd-surface-laptop-3.conf` | Laptop 3 (Intel), Pro 7 |
-| `iptsd-surface-pro-5.conf` | Pro 5 |
+| `iptsd-surface-pro-5.conf` | Pro 5, Pro 4 |
+| `iptsd-surface-book.conf` | Book, Book 2 (13.5") |
+| `iptsd-surface-book-2-15.conf` | Book 2 (15") |
+| `iptsd-surface-laptop-studio-2.conf` | touchpad of the Laptop Studio 2 |
 | `iptsd-surface-pro-8.conf` | touch screens behind Intel's touch controller that have no line of their own in `iptsd-run.sh` |
 | `iptsd.conf` | the touchpad of the Laptop 7 (Intel), the touch screens of the Pro 8 and Pro 9 |
 

@@ -18,6 +18,13 @@ HDMI3.JackDev=HDA Intel PCH HDMI/DP,pcm=7
 rt1316-1 RX Channel Select=L,R
 rt1316-1 DAC Switch=1 1
 [Mic]
-rt711 FU0F Capture Switch=1
+rt711 ADC 22 Mux=MIC2
+rt711 FU0F Capture Volume=57 57
+rt711 FU0F Capture Switch=1 1
+# The microphones are digital, on inputs 3 and 4 (ALSA's codecs/rt715-sdca/init.conf). The chip starts with its analog inputs, where nothing is
+# connected, and with only the first channel this recorded silence (report 8a5e3288).
 [InternalMic]
-rt714 FU02 Capture Switch=1
+rt714 ADC 22 Mux=DMIC3
+rt714 ADC 23 Mux=DMIC4
+rt714 FU02 Capture Volume=47 47 47 47
+rt714 FU02 Capture Switch=1 1 1 1

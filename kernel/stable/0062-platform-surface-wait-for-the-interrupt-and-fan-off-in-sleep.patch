@@ -1,0 +1,183 @@
+From: Wu Enqiang <janussss@163.com>
+Date: Sat, 24 Oct 2026 13:49:21 +0800
+Subject: [PATCH] surface: aggregator: propagate -EPROBE_DEFER from
+ ssam_irq_setup()
+
+gpiod_get() can fail with -EPROBE_DEFER when the GPIO controller
+providing the "ssam_wakeup-int" GPIO has not been probed yet. The
+current error path falls back to fwnode_irq_get(), which returns
+-EINVAL because this device only declares GPIO resources. The probe
+then fails hard and is never retried.
+
+This has been reported across various Surface devices since v6.12,
+including the Pro 6 and Pro 9 that were used to reproduce it. With
+the SSAM controller down, dependent ACPI devices, e.g. the battery
+with its _DEP on the SAN node, are never enumerated and battery
+status is missing.
+
+Use gpiod_get_optional() and propagate errors to the caller so that
+probing is deferred until the GPIO controller becomes available. Only
+when no wakeup GPIO is described at all, fall back to fwnode_irq_get().
+
+Fixes: b27622f13172 ("platform/surface: Add OF support")
+Reported-by: Chris Simpson <chris@nilk.net>
+Link: https://lore.kernel.org/platform-driver-x86/d0bb21cc-6d3c-4526-8204-2511da51a6ac@nilk.net
+Link: https://github.com/linux-surface/linux-surface/issues/2219
+Tested-by: Chris Simpson <chris@nilk.net>
+Tested-by: Wu Enqiang <janussss@163.com>
+Cc: stable@vger.kernel.org
+Signed-off-by: Wu Enqiang <janussss@163.com>
+Patchset: surface-sam
+
+[dessert: together with
+ "platform/surface: platform_profile: add fan power state handling" by Maximilian Luz,
+ "platform/surface: platform_profile: fix uninitialized return in pm prepare" and
+ "power: supply: surface_charger: Fix positive return value in spwr_ac_get_property";
+ a fan that does not answer does not keep the computer awake]
+---
+diff --git a/drivers/platform/surface/aggregator/controller.c b/drivers/platform/surface/aggregator/controller.c
+index a265e66..ecb2038 100644
+--- a/drivers/platform/surface/aggregator/controller.c
++++ b/drivers/platform/surface/aggregator/controller.c
+@@ -2753,12 +2753,20 @@ int ssam_irq_setup(struct ssam_controller *ctrl)
+ 	 */
+ 	const int irqf = IRQF_ONESHOT | IRQF_TRIGGER_RISING | IRQF_NO_AUTOEN;
+ 
+-	gpiod = gpiod_get(dev, "ssam_wakeup-int", GPIOD_ASIS);
+-	if (IS_ERR(gpiod)) {
+-		irq = fwnode_irq_get(dev_fwnode(dev), 0);
+-	} else {
++	/*
++	 * Only fall back to the fwnode IRQ if no wakeup GPIO is described
++	 * at all. Any other error, in particular -EPROBE_DEFER while the
++	 * GPIO controller has not been registered yet, must reach the probe.
++	 */
++	gpiod = gpiod_get_optional(dev, "ssam_wakeup-int", GPIOD_ASIS);
++	if (IS_ERR(gpiod))
++		return PTR_ERR(gpiod);
++
++	if (gpiod) {
+ 		irq = gpiod_to_irq(gpiod);
+ 		gpiod_put(gpiod);
++	} else {
++		irq = fwnode_irq_get(dev_fwnode(dev), 0);
+ 	}
+ 
+ 	if (irq < 0)
+diff --git a/drivers/platform/surface/surface_platform_profile.c b/drivers/platform/surface/surface_platform_profile.c
+index 0e479e3..62f6789 100644
+--- a/drivers/platform/surface/surface_platform_profile.c
++++ b/drivers/platform/surface/surface_platform_profile.c
+@@ -32,6 +32,11 @@ enum ssam_fan_profile {
+ 	SSAM_FAN_PROFILE_BEST_PERFORMANCE   = 4,
+ };
+ 
++enum ssam_fan_state {
++	SSAM_FAN_STATE_NORMAL  = 1,
++	SSAM_FAN_STATE_STANDBY = 2,
++};
++
+ struct ssam_tmp_profile_info {
+ 	__le32 profile;
+ 	__le16 unknown1;
+@@ -61,6 +66,13 @@ SSAM_DEFINE_SYNC_REQUEST_W(__ssam_fan_profile_set, u8, {
+ 	.instance_id = 0x01,
+ });
+ 
++SSAM_DEFINE_SYNC_REQUEST_W(__ssam_fan_state_set, u8, {
++	.target_category = SSAM_SSH_TC_FAN,
++	.target_id = SSAM_SSH_TID_SAM,
++	.command_id = 0x0f,
++	.instance_id = 0x01,
++});
++
+ static int ssam_tmp_profile_get(struct ssam_device *sdev, enum ssam_tmp_profile *p)
+ {
+ 	struct ssam_tmp_profile_info info;
+@@ -88,6 +100,13 @@ static int ssam_fan_profile_set(struct ssam_device *sdev, enum ssam_fan_profile
+ 	return ssam_retry(__ssam_fan_profile_set, sdev->ctrl, &profile);
+ }
+ 
++static int ssam_fan_state_set(struct ssam_device *sdev, enum ssam_fan_state s)
++{
++	const u8 state = s;
++
++	return ssam_retry(__ssam_fan_state_set, sdev->ctrl, &state);
++}
++
+ static int convert_ssam_tmp_to_profile(struct ssam_device *sdev, enum ssam_tmp_profile p)
+ {
+ 	switch (p) {
+@@ -236,6 +255,49 @@ static int surface_platform_profile_probe(struct ssam_device *sdev)
+ 	return PTR_ERR_OR_ZERO(tpd->ppdev);
+ }
+ 
++#ifdef CONFIG_PM_SLEEP
++
++static int surface_platform_profile_pm_prepare(struct device *dev)
++{
++	struct ssam_platform_profile_device *tpd;
++	int status;
++
++	tpd = dev_get_drvdata(dev);
++
++	if (tpd->has_fan) {
++		status = ssam_fan_state_set(tpd->sdev, SSAM_FAN_STATE_STANDBY);
++		if (status)
++			dev_err(&tpd->sdev->dev, "pm: fan standby notification failed: %d\n", status);
++	}
++
++	return 0;	/* a fan that keeps turning is no reason to stay awake */
++}
++
++static void surface_platform_profile_pm_complete(struct device *dev)
++{
++	struct ssam_platform_profile_device *tpd;
++	int status;
++
++	tpd = dev_get_drvdata(dev);
++
++	if (tpd->has_fan) {
++		status = ssam_fan_state_set(tpd->sdev, SSAM_FAN_STATE_NORMAL);
++		if (status)
++			dev_err(&tpd->sdev->dev, "pm: fan resume notification failed: %d\n", status);
++	}
++}
++
++static const struct dev_pm_ops surface_platform_profile_pm_ops = {
++	.prepare  = surface_platform_profile_pm_prepare,
++	.complete = surface_platform_profile_pm_complete,
++};
++
++#else /* CONFIG_PM_SLEEP */
++
++static const struct dev_pm_ops surface_platform_profile_pm_ops = { };
++
++#endif /* CONFIG_PM_SLEEP */
++
+ static const struct ssam_device_id ssam_platform_profile_match[] = {
+ 	{ SSAM_SDEV(TMP, SAM, 0x00, 0x01) },
+ 	{ },
+@@ -247,6 +309,7 @@ static struct ssam_device_driver surface_platform_profile = {
+ 	.match_table = ssam_platform_profile_match,
+ 	.driver = {
+ 		.name = "surface_platform_profile",
++		.pm = &surface_platform_profile_pm_ops,
+ 		.probe_type = PROBE_PREFER_ASYNCHRONOUS,
+ 	},
+ };
+diff --git a/drivers/power/supply/surface_charger.c b/drivers/power/supply/surface_charger.c
+index 90b8238..340b7c0 100644
+--- a/drivers/power/supply/surface_charger.c
++++ b/drivers/power/supply/surface_charger.c
+@@ -145,8 +145,9 @@ static int spwr_ac_get_property(struct power_supply *psy, enum power_supply_prop
+ 	mutex_lock(&ac->lock);
+ 
+ 	status = spwr_ac_update_unlocked(ac);
+-	if (status)
++	if (status < 0)
+ 		goto out;
++	status = 0;
+ 
+ 	switch (psp) {
+ 	case POWER_SUPPLY_PROP_ONLINE:

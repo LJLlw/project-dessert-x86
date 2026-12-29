@@ -216,6 +216,19 @@ dessert_lid_guard_load() {
   fi
 }
 
+# Alt+Shift or Ctrl+Shift as the key that switches the keyboard layout (LAYOUT_KEYS in dessert.cfg; kernel/dessert_layoutkey, tested by
+# tools/test_buttons.sh and kernel/isa_emu_test/run_layoutkey_qemu.py). Not loaded unless asked for.
+dessert_layoutkey_load() {
+  case "${LAYOUT_KEYS:-0}" in alt|ctrl) ;; *) return 0 ;; esac
+  [ -f "$G/kmod/dessert-layoutkey.ko" ] || { log "hwdetect: dessert-layoutkey.ko missing, LAYOUT_KEYS=$LAYOUT_KEYS does nothing"; return 0; }
+  grep -q '^dessert_layoutkey ' /proc/modules 2>/dev/null && return 0
+  if ${DESSERT_INSMOD:-insmod} "$G/kmod/dessert-layoutkey.ko" chord=$LAYOUT_KEYS 2>/dev/null; then
+    log "hwdetect: dessert-layoutkey loaded ($LAYOUT_KEYS+shift switches the keyboard layout)"
+  else
+    log "hwdetect: dessert-layoutkey load FAILED: $(dmesg 2>/dev/null | grep -i 'layoutkey' | tail -1)"
+  fi
+}
+
 # --- wwan load (tested by tools/test_wwan.sh) ---
 # Built-in LTE/GPS modems: the kernel has no modem drivers, so dessert/kmod/wwan carries the kernel's own cdc-wdm, qmi_wwan,
 # cdc_mbim, usbserial, usb_wwan, option, qcserial (kernel/dessert_wwan/build.sh, built for this kernel). Loaded only where a known

@@ -1591,6 +1591,24 @@ cmd_report() {
       timeout 10 "${SU_LOGCAT:-logcat}" -d -b main,system 2>/dev/null | grep -a -E 'DesktopAudio(Volume|DeviceObserver)Service: |UsbAlsa|dras.*([Uu][Ss][Bb]|[Ee]rror|[Ff]ail)' | tail -n 200
     } | sed -E '/BLUETOOTH|BLE_|type=(7|8|26|27|30)[,;]/s/"[^"]*"|name=[^,]*/(name left out)/g' | su_report_redact "$W/redact.map" > "$R/system/sound.txt"
   fi
+  # Apps, only in a report a person sends (Chrome that keeps asking "wait or close", report b8eca950, came with nothing about it): which app stopped
+  # answering or crashed, what Android gave as the reason, where the app's main thread stood, and errors of the video and camera services. The rest of
+  # the log and of a trace stays out: it can hold what somebody was reading. SU_ANR: another /data/anr for the test.
+  if [ -z "$_rl" ] && { [ -z "$SU_TEST" ] || [ -n "$SU_DUMPSYS" ]; }; then
+    _an=${SU_ANR:-/data/anr}
+    { echo "== log"
+      timeout 20 "${SU_LOGCAT:-logcat}" -d -b main,system,crash 2>/dev/null \
+        | grep -a -E '(ActivityManager|ActivityTaskManager|InputDispatcher): .*(ANR in|Reason: |not responding|is unresponsive|Force finishing|has died|CPU usage from|Load: )|lowmemorykiller: |lmkd *: .*[Kk]ill|(FATAL EXCEPTION|Process: [a-z])|F DEBUG *: *(signal|Cmdline|Abort message|#[0-9]+ pc)|(CCodec|Codec2|C2[A-Za-z]*|MediaCodec|ACodec|gralloc|CameraProvider[A-Za-z]*|CameraService|Camera3-[A-Za-z]*) *: .*([Ee]rror|[Ff]ail|[Tt]imed? ?out)' \
+        | sed -E 's#(https?|content|file)://[^ ]*#(address left out)#g' | tail -n 800
+      for _f in $(ls -t "$_an" 2>/dev/null | grep '^[A-Za-z0-9._-]*$' | head -n 5); do
+        [ -f "$_an/$_f" ] || continue
+        echo; echo "== $_f"
+        # what it was about, then the first thread called "main" (the app that hung comes first) until the empty line behind it
+        head -c 2097152 "$_an/$_f" | awk '/^Subject: |^----- pid |^Cmd line: / && ++h <= 4 { print } /^"main" / && !d { d = 1; on = 1 } on && /^$/ { on = 0 } on && ++n <= 80 { print }' \
+          | sed -E 's#(https?|content|file)://[^ ]*#(address left out)#g'
+      done
+    } | su_report_redact "$W/redact.map" > "$R/system/apps.txt"
+  fi
   # REPORT.md: front matter (facts), the user's words verbatim, the signals with their first file:line, the file list
   _k=$R/logs/$_cur/kmsg.log
   _dmi=$(grep -a -m1 -o 'DMI: .*' "$_k" 2>/dev/null | sed 's/^DMI: //')
@@ -1652,6 +1670,7 @@ cmd_report() {
     echo "- system/update-status.txt, update-history.txt, update-state: the updater's own records. dessert.cfg: this laptop's settings."
     [ -f "$R/system/bluetooth.txt" ] && echo "- system/bluetooth.txt: Bluetooth scans and links when the report was made (from dumpsys bluetooth_manager, no device names)."
     [ -f "$R/system/sound.txt" ] && echo "- system/sound.txt: sound cards, USB sound devices and the outputs Android had when the report was made (no Bluetooth device names)."
+    [ -f "$R/system/apps.txt" ] && echo "- system/apps.txt: apps that crashed or stopped answering, where their main thread stood, and errors of the video and camera services (no web addresses)."
     echo "- system/manifest-head.txt: the installed set's header (seq, Google build, commit). getprop.txt, now.txt: build properties, memory, disk."
     echo
     echo "## Reading it"

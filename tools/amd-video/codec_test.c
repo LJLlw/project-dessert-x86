@@ -1,12 +1,20 @@
-/* Plays a video file through one of Android's decoders and counts the pictures: codec_test DECODER FILE. "auto": the decoder Android picks. */
+/* Plays a video file through one of Android's decoders and counts the pictures: codec_test DECODER FILE [screen].
+ * "auto": the decoder Android picks. screen: into pictures for the graphics card, as an app does that shows the video. */
 #include <dlfcn.h>
 #include <fcntl.h>
 #include <media/NdkMediaCodec.h>
+#include <media/NdkImageReader.h>
 #include <media/NdkMediaExtractor.h>
 #include <stdio.h>
 #include <string.h>
 #include <sys/stat.h>
 #include <unistd.h>
+
+static int shown;
+static void picture(void *x, AImageReader *r) {
+  AImage *i = 0;
+  if (!AImageReader_acquireNextImage(r, &i) && i) { shown++; AImage_delete(i); }
+}
 
 int main(int c, char **v) {
   if (c < 3) return 2;
@@ -26,7 +34,16 @@ int main(int c, char **v) {
   if (!d) { printf("FAIL no decoder %s for %s\n", v[1], mime); return 1; }
   char *name = 0; AMediaCodec_getName(d, &name);
   printf("%s: %s\n", mime, name ? name : "?");
-  media_status_t s = AMediaCodec_configure(d, f, NULL, NULL, 0);
+  int screen = c > 3 && !strcmp(v[3], "screen"), w = 0, h = 0;
+  AImageReader *r = 0; ANativeWindow *window = 0;
+  if (screen) {
+    AMediaFormat_getInt32(f, AMEDIAFORMAT_KEY_WIDTH, &w); AMediaFormat_getInt32(f, AMEDIAFORMAT_KEY_HEIGHT, &h);
+    AImageReader_newWithUsage(w, h, AIMAGE_FORMAT_PRIVATE, AHARDWAREBUFFER_USAGE_GPU_SAMPLED_IMAGE, 4, &r);
+    AImageReader_ImageListener l = {0, picture};
+    AImageReader_setImageListener(r, &l);
+    AImageReader_getWindow(r, &window);
+  }
+  media_status_t s = AMediaCodec_configure(d, f, window, NULL, 0);
   if (!s) s = AMediaCodec_start(d);
   if (s) { printf("FAIL start: %d\n", s); return 1; }
   int in = 0, out = 0, ended = 0, idle = 0;
@@ -44,8 +61,9 @@ int main(int c, char **v) {
     ssize_t o = AMediaCodec_dequeueOutputBuffer(d, &info, 10000);
     if (o >= 0) {
       idle = 0;
-      if (info.size > 0) out++;
-      AMediaCodec_releaseOutputBuffer(d, o, 0);
+      if (info.size > 0 || (screen && !(info.flags & AMEDIACODEC_BUFFER_FLAG_END_OF_STREAM))) out++;
+      AMediaCodec_releaseOutputBuffer(d, o, screen);
+      if (screen) usleep(15000);
       if (info.flags & AMEDIACODEC_BUFFER_FLAG_END_OF_STREAM) break;
     } else if (o == AMEDIACODEC_INFO_OUTPUT_FORMAT_CHANGED) {
       printf("format: %s\n", AMediaFormat_toString(AMediaCodec_getOutputFormat(d)));
@@ -54,6 +72,7 @@ int main(int c, char **v) {
     } else idle++;
   }
   AMediaCodec_stop(d); AMediaCodec_delete(d);
+  if (screen) printf("shown: %d\n", shown);
   printf("%s %d of %d pictures\n", in && in == out ? "PLAYED" : "FAIL", out, in);
   return !(in && in == out);
 }

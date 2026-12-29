@@ -330,7 +330,7 @@ if [ "$1" = mode ]; then
 fi
 # ---- App Cast and Phone Hub (tools/test_appcast_hide.sh) ----
 # Both are in one app of Google's. App Cast shows a phone's apps on the laptop, but the phone asks for a certificate that only Google's laptops
-# have, so its three entries lead nowhere and are taken away, unless HIDE_APPCAST=0. Phone Hub works, and stays, unless DISABLE_PHONEHUB=1: then
+# have, so its three entries lead nowhere and are taken away (but for one, see below), unless HIDE_APPCAST=0. Phone Hub works, and stays, unless DISABLE_PHONEHUB=1: then
 # the whole app goes. Android remembers what is switched off, also when dessert.cfg says otherwise later. So a marker is left for each of the
 # two, and only what has a marker is switched on again. User 0 is the system's, user 10 the person's.
 PHONE_APP=com.google.ambient.streaming
@@ -342,9 +342,21 @@ dessert_phone_app() {   # enable|disable-user: the whole app
 dessert_appcast_entries() {   # enable|disable: the entries of App Cast
     _pa_failed=0
     for _pa_entry in launcher.RemoteAppsLauncherActivity launcher.AppCastTrampolineActivity RemoteAppListActivity; do
-        pm "$1" --user 10 $PHONE_APP/.multidevicesync.appcast.receiver.$_pa_entry 2>/dev/null || _pa_failed=1
+        _pa_do=$1
+        [ "$1" != disable ] || ! echo "$_pa_tap" | grep -qx "$_pa_entry" || _pa_do=enable
+        pm $_pa_do --user 10 $PHONE_APP/.multidevicesync.appcast.receiver.$_pa_entry 2>/dev/null || _pa_failed=1
     done
     return $_pa_failed
+}
+# A tap on a phone's notification goes to App Cast too, and with nobody there to answer it the whole app crashed, Phone Hub with it (Surface Pro 7,
+# report a4e76ed7, 2026-12-29). So the entry that answers that stays, if it shows no icon. Which one it is, Android says (512: also those that are
+# switched off); the app comes from the Play Store and may change.
+dessert_appcast_tap() {   # prints that entry's name
+    _pa_ask="query-activities --components --query-flags 512 --user 10"
+    _pa_icons=$(cmd package $_pa_ask -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -p $PHONE_APP 2>/dev/null)
+    cmd package $_pa_ask -a $PHONE_APP.multidevicesync.appcast.ACTION_LAUNCH_APP_CAST -p $PHONE_APP 2>/dev/null | tr -d ' ' | grep "^$PHONE_APP/" | while read -r _pa_c; do
+        case "$_pa_icons" in *"$_pa_c"*) ;; *) echo "$_pa_c" | sed 's/.*multidevicesync[.]appcast[.]receiver[.]//' ;; esac
+    done
 }
 dessert_appcast() {
     _pa_marks=${APPCAST_MARKS:-/data/local/tmp/dessert-appcast}
@@ -358,6 +370,7 @@ dessert_appcast() {
     [ ! -f "$_pa_marks/phonehub-disabled" ] || ! dessert_phone_app enable || rm -f "$_pa_marks/phonehub-disabled"
     if [ "$(getprop ro.dessert.hide_appcast)" != 0 ]; then
         : > "$_pa_marks/appcast-hidden"
+        _pa_tap=$(dessert_appcast_tap)
         dessert_appcast_entries disable
     elif [ -f "$_pa_marks/appcast-hidden" ] && dessert_appcast_entries enable; then
         rm -f "$_pa_marks/appcast-hidden"

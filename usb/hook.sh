@@ -166,6 +166,7 @@ if [ "$HWDETECT" != 0 ] && [ -f $G/hwdetect.sh ] && [ -d $G/modules/lib/modules 
   dessert_volkeys_load
   dessert_lid_guard_load
   dessert_torch_load
+  dessert_layoutkey_load
   dessert_wwan_load
 else
   log "hook: no hardware detection (HWDETECT=${HWDETECT:-1}, or no dessert/modules): only the drivers inside the kernel"
@@ -1619,6 +1620,29 @@ dessert_cpu_limits_props() { # build.prop lines
   echo "ro.dessert.cpu_limits_ac=$DESSERT_CPU_AC"
 }
 # --- end cpu limits ---
+# --- slow disk (tested by tools/test_slow_disk.sh) ---
+# On a disk that turns, Android's time limits are too short: an Acer with a 5400 rpm disk needed 7 minutes to start, Android's watchdog restarted
+# the system in the middle, and Chrome was "not responding" again and again (report b8eca950, 2026-12-29). There Android gets three times as long
+# (ro.hw_timeout_multiplier, which its watchdog, "not responding" and broadcasts multiply their limits with), and the BFQ scheduler lets the app in front
+# read before what works in the background. The kernel calls many USB sticks turning disks too; they are as slow. SLOW_DISK=1/0 decides by hand.
+dessert_slow_disk() { # DEVICE of our volume
+  DESSERT_SLOW_DISK=0
+  _sl=$(readlink -f "${SYSFS:-/sys}/class/block/${1##*/}" 2>/dev/null)
+  [ -n "${1:-}" ] && [ -n "$_sl" ] && [ -d "$_sl" ] || return 0
+  [ -f "$_sl/partition" ] && _sl=${_sl%/*}
+  case "${SLOW_DISK:-auto}" in
+    1) ;;
+    0) return 0 ;;
+    *) [ "$(cat "$_sl/queue/rotational" 2>/dev/null)" = 1 ] || return 0 ;;
+  esac
+  DESSERT_SLOW_DISK=1
+  echo bfq > "$_sl/queue/scheduler" 2>/dev/null
+  log "hook: slow disk ${_sl##*/}: Android waits three times as long, scheduler $(cat "$_sl/queue/scheduler" 2>/dev/null)"
+}
+dessert_slow_disk_props() { # build.prop lines
+  [ "${DESSERT_SLOW_DISK:-0}" != 1 ] || echo "ro.hw_timeout_multiplier=3"
+}
+# --- end slow disk ---
 # --- pctool (tools/pctool/dessert_pctool.c; tested by tools/test_pctool.sh) ---
 # Fn keys: laptop keys the kernel does not know (brightness, microphone mute, display switch...) get their names from systemd's keyboard
 # database, as on Linux desktops. In stage0, so Android already finds them when it opens the keyboard. The 7320 Detachable is left as it
@@ -2958,6 +2982,7 @@ case ${DISPLAY_EXTERNAL:-} in
   *) log "hook: monitors: DISPLAY_EXTERNAL=$DISPLAY_EXTERNAL is neither 1 nor 0";;
 esac
 # --- end monitors ---
+dessert_slow_disk "$(awk -v g="$G/" 'index(g, $2 "/") == 1 && $1 ~ /^\/dev\// { d = $1 } END { print d }' /proc/mounts)"
 { grep -v -E "$DROP" /new/vendor/build.prop
   printf %s "$HWC_PROPS"
   printf 'ro.surface_flinger.has_%s_display=false\n' wide_color HDR
@@ -2987,6 +3012,7 @@ esac
   [ "${HIDE_APPCAST:-1}" = 0 ] && echo "ro.dessert.hide_appcast=0"
   [ "${DISABLE_PHONEHUB:-0}" = 1 ] && echo "ro.dessert.disable_phonehub=1"
   dessert_cpu_limits_props
+  dessert_slow_disk_props
   case "${POWER_MODE:-auto}" in auto|off|quiet|cool|balanced|performance) echo "ro.dessert.power_mode=${POWER_MODE:-auto}" ;; *) echo "ro.dessert.power_mode=auto" ;; esac
   [ "$GPU_SW" != 1 ] || dessert_other_gpu_props
   [ -z "$DENSITY" ] || echo "ro.sf.lcd_density=$DENSITY"

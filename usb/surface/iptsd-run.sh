@@ -20,6 +20,10 @@ device_of() {
   case $1 in
     045E:0C9F)           echo touchpad    iptsd.conf;;                         # Laptop 7 (Intel)
     045E:001F|1B96:001F) echo touchscreen iptsd-surface-pro-5.conf;;           # Pro 5; the second is its older name
+    1B96:006A|1B96:0021|1B96:0023) echo touchscreen iptsd-surface-pro-5.conf;; # Pro 4, three makers of the screen; the size of the Pro 5
+    1B96:005E|045E:0021) echo touchscreen iptsd-surface-book.conf;;            # Book 1, Book 2 (13.5")
+    045E:0020)           echo touchscreen iptsd-surface-book-2-15.conf;;       # Book 2 (15")
+    045E:0C46)           echo touchscreen iptsd-surface-laptop-studio-2.conf;; # Laptop Studio 2
     1B96:0979)           echo touchscreen iptsd-surface-laptop-1.conf;;        # Laptop 1
     045E:0983|045E:0984) echo touchscreen iptsd-surface-laptop-3.conf;;        # Laptop 3 (Intel)
     045E:099F)           echo touchscreen iptsd-surface-laptop-3.conf;;        # Pro 7, the same platform

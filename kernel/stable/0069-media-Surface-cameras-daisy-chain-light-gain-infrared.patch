@@ -1,0 +1,124 @@
+From: Daniel Scally <djrscally@gmail.com>
+Date: Sun, 10 Oct 2021 20:57:02 +0200
+Subject: [PATCH] platform/x86: int3472: Enable I2c daisy chain
+
+The TPS68470 PMIC has an I2C passthrough mode through which I2C traffic
+can be forwarded to a device connected to the PMIC as though it were
+connected directly to the system bus. Enable this mode when the chip
+is initialised.
+
+Signed-off-by: Daniel Scally <djrscally@gmail.com>
+Patchset: cameras
+
+[dessert: together with
+ "media: v4l2-core: Acquire privacy led in v4l2_async_register_subdev()" by Daniel Scally,
+ "media: i2c: ov5693: Fix gain" and
+ "platform/x86: int3472: map the ov7251 power enable GPIO to "vdda"" by D. Manresa]
+---
+diff --git a/drivers/media/i2c/ov5693.c b/drivers/media/i2c/ov5693.c
+index 00dcbaf..effcaee 100644
+--- a/drivers/media/i2c/ov5693.c
++++ b/drivers/media/i2c/ov5693.c
+@@ -48,10 +48,10 @@
+ 
+ /* Analogue Gain */
+ #define OV5693_GAIN_CTRL_REG			CCI_REG16(0x350a)
+-#define OV5693_GAIN_CTRL_MASK			GENMASK(10, 4)
++#define OV5693_GAIN_CTRL_MASK			GENMASK(10, 0)
+ #define OV5693_GAIN_MIN				1
+-#define OV5693_GAIN_MAX				127
+-#define OV5693_GAIN_DEF				8
++#define OV5693_GAIN_MAX				2047
++#define OV5693_GAIN_DEF				16
+ #define OV5693_GAIN_STEP			1
+ 
+ /* Digital Gain */
+@@ -444,7 +444,7 @@ static int ov5693_analog_gain_configure(struct ov5693_device *ov5693, u32 gain)
+ {
+ 	int ret = 0;
+ 
+-	gain = (gain << 4) & OV5693_GAIN_CTRL_MASK;
++	gain &= OV5693_GAIN_CTRL_MASK;
+ 
+ 	cci_write(ov5693->regmap, OV5693_GAIN_CTRL_REG, gain, &ret);
+ 
+diff --git a/drivers/media/v4l2-core/v4l2-async.c b/drivers/media/v4l2-core/v4l2-async.c
+index 5f6685e..2e48416 100644
+--- a/drivers/media/v4l2-core/v4l2-async.c
++++ b/drivers/media/v4l2-core/v4l2-async.c
+@@ -810,6 +810,10 @@ int __v4l2_async_register_subdev(struct v4l2_subdev *sd, struct module *module)
+ 
+ 	INIT_LIST_HEAD(&sd->asc_list);
+ 
++	ret = v4l2_subdev_get_privacy_led(sd);
++	if (ret < 0)
++		return ret;
++
+ 	/*
+ 	 * No reference taken. The reference is held by the device (struct
+ 	 * v4l2_subdev.dev), and async sub-device does not exist independently
+diff --git a/drivers/media/v4l2-core/v4l2-fwnode.c b/drivers/media/v4l2-core/v4l2-fwnode.c
+index cbc0818..bdc3e6a 100644
+--- a/drivers/media/v4l2-core/v4l2-fwnode.c
++++ b/drivers/media/v4l2-core/v4l2-fwnode.c
+@@ -1262,10 +1262,6 @@ int v4l2_async_register_subdev_sensor(struct v4l2_subdev *sd)
+ 
+ 	v4l2_async_subdev_nf_init(notifier, sd);
+ 
+-	ret = v4l2_subdev_get_privacy_led(sd);
+-	if (ret < 0)
+-		goto out_cleanup;
+-
+ 	ret = v4l2_async_nf_parse_fwnode_sensor(sd->dev, notifier);
+ 	if (ret < 0)
+ 		goto out_cleanup;
+diff --git a/drivers/platform/x86/intel/int3472/discrete.c b/drivers/platform/x86/intel/int3472/discrete.c
+index 4ee1e7d..4d4ebd1 100644
+--- a/drivers/platform/x86/intel/int3472/discrete.c
++++ b/drivers/platform/x86/intel/int3472/discrete.c
+@@ -152,6 +152,11 @@ static const char * const power_enable_hids_enable[] = {
+ 	NULL
+ };
+ 
++static const char * const power_enable_hids_vdda[] = {
++	"INT347E", /* ov7251 */
++	NULL
++};
++
+ /**
+  * struct int3472_gpio_map - Map GPIOs to whatever is expected by the
+  * sensor driver (as in DT bindings)
+@@ -187,6 +192,13 @@ static const struct int3472_gpio_map int3472_gpio_map[] = {
+ 		.type_to = INT3472_GPIO_TYPE_RESET,
+ 		.con_id = "enable",
+ 	},
++	{	/* Sensors which expect "vdda" as con_id for power enable */
++		.hids = power_enable_hids_vdda,
++		.type_from = INT3472_GPIO_TYPE_POWER_ENABLE,
++		.type_to = INT3472_GPIO_TYPE_POWER_ENABLE,
++		.con_id = "vdda",
++		.enable_time_us = GPIO_REGULATOR_ENABLE_TIME,
++	},
+ 	{	/* Sensors which expect "vana" as con_id for power enable */
+ 		.hids = power_enable_hids_vana,
+ 		.type_from = INT3472_GPIO_TYPE_POWER_ENABLE,
+diff --git a/drivers/platform/x86/intel/int3472/tps68470.c b/drivers/platform/x86/intel/int3472/tps68470.c
+index 1756460..7851b9c 100644
+--- a/drivers/platform/x86/intel/int3472/tps68470.c
++++ b/drivers/platform/x86/intel/int3472/tps68470.c
+@@ -48,6 +48,15 @@ static int tps68470_chip_init(struct device *dev, struct regmap *regmap)
+ 		return ret;
+ 	}
+ 
++	/* Enable I2C daisy chain. dessert: Surfaces only, the cameras of the other tablets with this chip work as they are */
++	if (dmi_match(DMI_SYS_VENDOR, "Microsoft Corporation")) {
++		ret = regmap_write(regmap, TPS68470_REG_S_I2C_CTL, 0x03);
++		if (ret) {
++			dev_err(dev, "Failed to enable i2c daisy chain\n");
++			return ret;
++		}
++	}
++
+ 	dev_info(dev, "TPS68470 REVID: 0x%02x\n", version);
+ 
+ 	return 0;

@@ -1,0 +1,85 @@
+# What the sound chips on SoundWire need before they play or record. Most start silent: the amplifiers switched off, the microphones on inputs with
+# nothing connected. gen_config.sh puts this into mixer_paths.xml for a card called "sofsoundwire"; the audio HAL passes over names a card does not
+# have, so all chips are listed. The values are those of ALSA (alsa-ucm-conf, BSD-3-Clause licence, ucm2/codecs and ucm2/sof-soundwire).
+# CONTROL=VALUE, one value for each channel; [start] once when the sound service starts, [NAME] when that output or microphone is used.
+# N is the number of an amplifier. {L,R} and {LR} are what it plays: a single amplifier both channels, the first of two left, the second right.
+[start]
+rt711 DAC Surr Playback Volume=87 87
+rt711 ADC 23 Mux=MIC2
+rt711 ADC 08 Capture Volume=63 63
+rt711 AMIC Volume=1 1
+rt711 FU05 Playback Volume=87 87
+rt711 ADC 22 Mux=MIC2
+rt711 FU0F Capture Volume=57 57
+rt712 FU05 Playback Volume=87 87
+rt712 ADC 23 Mux=MIC2
+rt712 FU0F Capture Volume=57 57
+rt712-dmic ADC 25 Mux=DMIC1
+rt712 ADC 0A Mux=DMIC1
+rt712 ADC 0B Mux=DMIC2
+rt712 FU1E Capture Volume=47 47 47 47
+rt713 FU05 Playback Volume=87 87
+rt713 ADC 23 Mux=MIC2
+rt713 FU0F Capture Volume=57 57
+rt713-dmic ADC 25 Mux=DMIC1
+rt713 ADC 0A Mux=DMIC1
+rt713 ADC 0B Mux=DMIC2
+rt713 FU1E Capture Volume=47 47 47 47
+rt714 ADC 22 Mux=DMIC3
+rt714 ADC 23 Mux=DMIC4
+rt714 FU02 Capture Volume=47 47 47 47
+rt715 DMIC3 Boost=2 2
+rt715 DMIC4 Boost=2 2
+rt715 ADC 24 Mux=DMIC3
+rt715 ADC 25 Mux=DMIC4
+rt715 ADC 27 Capture Switch=1 1
+rt715 ADC 07 Capture Volume=58 58
+rt715 Capture Volume=58 58 58 58 58 58 58 58
+rt721 FU05 Playback Volume=87 87
+rt721 FU06 Playback Volume=87 87
+rt721 FU33 Boost Volume=1 1
+rt721 ADC 09 Mux=MIC2
+rt721 FU0F Capture Volume=63 63
+rt721 ADC 07 R Mux=DMIC1 FE
+rt721 ADC 07 L Mux=DMIC1 RE
+rt721 ADC 10 R Mux=DMIC2 FE
+rt721 ADC 10 L Mux=DMIC2 RE
+rt721 FU1E Capture Volume=63 63 63 63
+rt722 FU05 Playback Volume=87 87
+rt722 FU06 Playback Volume=60 60
+rt722 ADC 22 Mux=MIC2
+rt722 FU0F Capture Volume=63 63
+rt722 ADC 24 Mux=DMIC1
+rt722 ADC 25 Mux=DMIC2
+rt722 FU1E Capture Volume=63 63 63 63
+[Speaker]
+rt712 OT23 L Switch=1
+rt712 OT23 R Switch=1
+rt1308-N RX Channel Select={LR}
+rt1308-N DAC L Switch=1
+rt1308-N DAC R Switch=1
+rt1316-N RX Channel Select={L,R}
+rt1316-N DAC Switch=1 1
+rt1318-N RX Channel Select={L,R}
+rt1318-N DAC Switch=1 1
+rt1320-N RX Channel Select={L,R}
+rt1320-N OT23 L Switch=1
+rt1320-N OT23 R Switch=1
+[Mic]
+rt711 ADC 08 Capture Switch=1 1
+rt711 FU0F Capture Switch=1 1
+rt712 FU0F Capture Switch=1 1
+rt713 FU0F Capture Switch=1 1
+rt721 FU0F Capture Switch=1 1
+rt722 FU0F Capture Switch=1 1
+[InternalMic]
+rt712-dmic FU1E Capture Switch=1 1 1 1
+rt712 FU1E Capture Switch=1 1 1 1
+rt713-dmic FU1E Capture Switch=1 1 1 1
+rt713 FU1E Capture Switch=1 1 1 1
+rt714 FU02 Capture Switch=1 1 1 1
+rt715 ADC 07 Capture Switch=1 1
+rt715 Capture Switch=1 1 1 1 1 1 1 1
+rt721 FU1E Capture Switch=1 1 1 1
+rt722 FU1E Capture Switch=1 1 1 1
+PGA5.0 5 Master Capture Switch=1 1

@@ -1,0 +1,159 @@
+From: Lars Schellhas van Kisfeld
+ <lars.schellhas-van-kisfeld@schellhasconsulting.de>
+Date: Tue, 8 Dec 2026 09:08:01 +0100
+Subject: [PATCH] platform/surface: aggregator_registry: Add the Surface Book 3
+ fans only on the 15" model
+
+The 13.5" Surface Book 3 shares the ACPI ID (MSHW0117) with the 15"
+model, so it got the three fan nodes as well, although its fans are not
+known. The EC does not answer the fan speed request for a fan that does
+not exist: on the 15" model, requests for instances that do not exist
+(SAM 2 and 3, KIP 3 and 4) were never answered and ran into the 3 s
+request timeout, while the existing fans answer within a few
+milliseconds. A node for a missing fan therefore stalls every read of
+its fan1_input for 3 s and occupies one pending request slot meanwhile.
+
+Move the fan nodes to a second Surface Book 3 group that is selected by
+the DMI product SKU of the 15" model (Surface_Book_3_1899). All other
+models with MSHW0117 keep the sensors and the DPTF nodes, without fans.
+
+This follows the automated review of the upstream submission (v1).
+
+Tested on a Surface Book 3 (15") with a test module holding the same DMI
+table: it matches there, and the same table with the 13.5" SKU
+(Surface_Book_3_1900) does not. The registry with this change has not
+been run.
+
+Link: https://lore.kernel.org/r/20261207-surface-sb3-dptf-v1-0-491025abc4f8@schellhasconsulting.de
+Link: https://github.com/linux-surface/kernel/pull/190#issuecomment-6958488299
+Assisted-by: LLM checkpatch
+Signed-off-by: Lars Schellhas van Kisfeld <lars.schellhas-van-kisfeld@schellhasconsulting.de>
+Patchset: surface-sam
+
+[dessert: together with, by the same author,
+ "hwmon: surface_temp: Add support for the KIP thermal sensors", "hwmon: surface_fan: Add support for the KIP fans" and
+ "platform/surface: aggregator_registry: Add base thermal sensors / base fans for Surface Book 3"; without the DPTF battery data]
+---
+diff --git a/drivers/hwmon/surface_fan.c b/drivers/hwmon/surface_fan.c
+index aafb4ac..5fb18ae 100644
+--- a/drivers/hwmon/surface_fan.c
++++ b/drivers/hwmon/surface_fan.c
+@@ -64,6 +64,8 @@ static int surface_fan_probe(struct ssam_device *sdev)
+ 
+ static const struct ssam_device_id ssam_fan_match[] = {
+ 	{ SSAM_SDEV(FAN, SAM, 0x01, 0x01) },
++	{ SSAM_SDEV(FAN, KIP, 0x01, 0x01) },
++	{ SSAM_SDEV(FAN, KIP, 0x02, 0x01) },
+ 	{},
+ };
+ MODULE_DEVICE_TABLE(ssam, ssam_fan_match);
+diff --git a/drivers/hwmon/surface_temp.c b/drivers/hwmon/surface_temp.c
+index cd21f33..ba51c56 100644
+--- a/drivers/hwmon/surface_temp.c
++++ b/drivers/hwmon/surface_temp.c
+@@ -216,6 +216,7 @@ static int ssam_temp_probe(struct ssam_device *sdev)
+ 
+ static const struct ssam_device_id ssam_temp_match[] = {
+ 	{ SSAM_SDEV(TMP, SAM, 0x00, 0x02) },
++	{ SSAM_SDEV(TMP, KIP, 0x00, 0x02) },
+ 	{ },
+ };
+ MODULE_DEVICE_TABLE(ssam, ssam_temp_match);
+diff --git a/drivers/platform/surface/surface_aggregator_registry.c b/drivers/platform/surface/surface_aggregator_registry.c
+index 6009d26..256d9d0 100644
+--- a/drivers/platform/surface/surface_aggregator_registry.c
++++ b/drivers/platform/surface/surface_aggregator_registry.c
+@@ -10,6 +10,7 @@
+  */
+ 
+ #include <linux/acpi.h>
++#include <linux/dmi.h>
+ #include <linux/kernel.h>
+ #include <linux/module.h>
+ #include <linux/of.h>
+@@ -221,6 +222,23 @@ static const struct software_node ssam_node_pos_tablet_switch = {
+ 	.parent = &ssam_node_root,
+ };
+ 
++/* Thermal sensors of the Surface Book 3 base (KIP). */
++static const struct software_node ssam_node_tmp_sensors_sb3base = {
++	.name = "ssam:01:03:02:00:02",
++	.parent = &ssam_node_hub_base,
++};
++
++/* Fan speed functions of the Surface Book 3 base (KIP, two fans). */
++static const struct software_node ssam_node_fan_speed_sb3base_1 = {
++	.name = "ssam:01:05:02:01:01",
++	.parent = &ssam_node_hub_base,
++};
++
++static const struct software_node ssam_node_fan_speed_sb3base_2 = {
++	.name = "ssam:01:05:02:02:01",
++	.parent = &ssam_node_hub_base,
++};
++
+ /*
+  * Devices for 5th- and 6th-generations models:
+  * - Surface Book 2,
+@@ -241,7 +259,32 @@ static const struct software_node *ssam_node_group_sb3[] = {
+ 	&ssam_node_bat_main,
+ 	&ssam_node_bat_sb3base,
+ 	&ssam_node_tmp_perf_profile,
+-	&ssam_node_tmp_sensors,	/* dessert: the fans are not listed, the 13.5" model has the same ID and may lack them */
++	&ssam_node_tmp_sensors,
++	&ssam_node_tmp_sensors_sb3base,
++	&ssam_node_bas_dtx,
++	&ssam_node_hid_base_keyboard,
++	&ssam_node_hid_base_touchpad,
++	&ssam_node_hid_base_iid5,
++	&ssam_node_hid_base_iid6,
++	NULL,
++};
++
++/*
++ * Surface Book 3 (15"): the same and the fans. The 13.5" model has the same ID and other fans, and a question about a fan that is not there
++ * is never answered.
++ */
++static const struct software_node *ssam_node_group_sb3_15in[] = {
++	&ssam_node_root,
++	&ssam_node_hub_base,
++	&ssam_node_bat_ac,
++	&ssam_node_bat_main,
++	&ssam_node_bat_sb3base,
++	&ssam_node_tmp_perf_profile,
++	&ssam_node_tmp_sensors,
++	&ssam_node_tmp_sensors_sb3base,
++	&ssam_node_fan_speed,
++	&ssam_node_fan_speed_sb3base_1,
++	&ssam_node_fan_speed_sb3base_2,
+ 	&ssam_node_bas_dtx,
+ 	&ssam_node_hid_base_keyboard,
+ 	&ssam_node_hid_base_touchpad,
+@@ -524,6 +567,17 @@ static const struct of_device_id ssam_platform_hub_of_match[] __maybe_unused = {
+ 	{ },
+ };
+ 
++/* Surface Book 3 (15"), see ssam_node_group_sb3_15in. */
++static const struct dmi_system_id ssam_platform_hub_sb3_15in_dmi[] = {
++	{
++		.matches = {
++			DMI_EXACT_MATCH(DMI_SYS_VENDOR, "Microsoft Corporation"),
++			DMI_EXACT_MATCH(DMI_PRODUCT_SKU, "Surface_Book_3_1899"),
++		},
++	},
++	{ }
++};
++
+ static int ssam_platform_hub_probe(struct platform_device *pdev)
+ {
+ 	const struct software_node **nodes;
+@@ -549,6 +603,9 @@ static int ssam_platform_hub_probe(struct platform_device *pdev)
+ 			return -ENODEV;
+ 	}
+ 
++	if (nodes == ssam_node_group_sb3 && dmi_check_system(ssam_platform_hub_sb3_15in_dmi))
++		nodes = ssam_node_group_sb3_15in;
++
+ 	/*
+ 	 * As we're adding the SSAM client devices as children under this device
+ 	 * and not the SSAM controller, we need to add a device link to the

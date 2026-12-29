@@ -201,8 +201,10 @@ m: BATTERY_SURFACE CHARGER_SURFACE SURFACE_PLATFORM_PROFILE SENSORS_SURFACE_FAN 
 m: SURFACE_GPE SURFACE_PRO3_BUTTON !SURFACE_KBD
 # keyboard cover off or folded back, Laptop Studio's screen down (gbOS86's pull request 189: works on a Surface Pro 9)
 m: !SURFACE_AGGREGATOR_TABLET_SWITCH
-# touch and pen (kernel/surface)
-m: HID_IPTS !HID_ITHC
+# The Surface Book's screen comes off: DTX tells whether it is on its base, HOTPLUG whether the graphics card in the base is there
+m: SURFACE_DTX SURFACE_HOTPLUG
+# touch and pen (kernel/surface), the Fn key (kernel/stable 0068)
+m: HID_IPTS !HID_ITHC HID_SURFACE
 
 ## Chromebooks
 y: !CHROME_PLATFORMS

@@ -15,6 +15,11 @@ echo "$*" >> "$T/pm"
 name=$3:$(echo "$4" | sed 's,.*[./],,')
 case $1 in disable | disable-user) : > "$T/off/$name";; enable) rm -f "$T/off/$name";; *) exit 1;; esac
 PM
+cat > "$T/bin/cmd" <<'CMD'
+#!/bin/sh
+echo "$*" >> "$T/cmd"
+case "$*" in *LAUNCHER*) cat "$T/icons";; *ACTION_LAUNCH_APP_CAST*) cat "$T/tap";; esac 2>/dev/null
+CMD
 chmod +x "$T"/bin/*
 bad=0
 # TEXT PROPERTIES WHAT-IS-OFF [CALLS]: one start, then what must be off, and how often pm may have been called
@@ -32,6 +37,15 @@ start "without a setting the three entries go, the app stays" "" "$CAST" 3
 start "shown again" "hide_appcast=0" "" 3
 start "and then left alone" "hide_appcast=0" "" 0
 start "hidden once more" "hide_appcast=1" "$CAST"
+# who answers a tap on a phone's notification stays, but not when it shows an icon
+R=com.google.ambient.streaming/.multidevicesync.appcast.receiver   # Android prints the short form
+echo "$R.launcher.RemoteAppsLauncherActivity" > "$T/icons"; echo "  $R.launcher.AppCastTrampolineActivity" > "$T/tap"
+start "the entry for a notification stays" "" "10:RemoteAppListActivity 10:RemoteAppsLauncherActivity" 3
+grep -q -- '--query-flags 512 --user 10 -a com.google.ambient.streaming.multidevicesync.appcast.ACTION_LAUNCH_APP_CAST -p com.google.ambient.streaming$' "$T/cmd" || { echo "FAIL not asked for it"; bad=1; }
+echo "$R.launcher.RemoteAppsLauncherActivity" > "$T/tap"
+start "but not one with an icon" "" "$CAST" 3
+echo "No activities found" > "$T/tap"
+start "nobody answers it: all three go" "" "$CAST" 3
 start "Phone Hub off: the app is off for both users" "disable_phonehub=1" "0:streaming $(echo "$CAST" | sed 's/$/ 10:streaming/')"
 grep -qx "force-stop com.google.ambient.streaming" "$T/am" && echo "ok   and it is stopped" || { echo "FAIL the app is not stopped"; bad=1; }
 : > "$T/pm-fails"
