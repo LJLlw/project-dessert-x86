@@ -161,6 +161,7 @@ public final class M3 {
         outer.addView(appBar, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
         final ScrollView scroll = new ScrollView(a);
+        scroll.setId(org.dessert86.updater.R.id.screen_scroll);
         scroll.setFillViewport(true);
         scroll.setClipToPadding(false);
         scroll.addView(responsiveScaffold(a, content, maxWidthDp));

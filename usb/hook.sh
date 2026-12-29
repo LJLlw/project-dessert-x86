@@ -1810,6 +1810,23 @@ service dessert_gamebar /system/bin/sh -c \"exec /system/bin/app_process -Djava.
 }
 # --- end gamebar service ---
 
+# --- icons service (tools/test_icons.sh) ---
+# Icon packs (Dessert Toolbox > Settings > General > Icon pack; usb/icons.sh, usb/icon-tool.jar). The Toolbox's root service applies a pack;
+# this service only waits for apps that are installed, updated or removed later. It ends at once when nobody chose a pack.
+dessert_icons_rc() {
+  DESSERT_ICONS_RC=; DESSERT_ICONS_START=
+  [ -f "$G/icons.sh" ] && [ -f "$G/icon-tool.jar" ] || return 0
+  DESSERT_ICONS_RC="service dessert_icons /postinstall/busybox sh /postinstall/dessert/icons.sh watch
+    user root
+    group root
+    seclabel u:r:shell:s0
+    oneshot
+    disabled
+"
+  DESSERT_ICONS_START="    start dessert_icons"
+}
+# --- end icons service ---
+
 # --- Android's side: the volume at /postinstall and our services (dessert.rc) ---
 # init's copy builtin refuses a source file that is group- or world-writable ("Skipping insecure file"), which every file on the
 # FAT DESSERT partition is: until 2026-12-21 no touchpad IDC, Surface IDC or keyboard-wake layout was ever installed (reports
@@ -2184,6 +2201,7 @@ $(dessert_init_write_rc $1 /data/system/devices/idc/Vendor_$2_Product_$3.idc)
   dessert_ath11k_wifi_tuning
   dessert_apps_rc
   dessert_gamebar_rc
+  dessert_icons_rc
   FPRC=
   if [ "${FINGERPRINT:-1}" != 0 ]; then
     FPDEV=$(dessert_goodix_fp)
@@ -2397,6 +2415,7 @@ $DESSERT_SYSUPDATE_RC
 $DESSERT_APPS_RC
 
 $DESSERT_GAMEBAR_RC
+$DESSERT_ICONS_RC
 
 # Gservices overrides for the SetupWizard's OTA step (BLOCK_OTA, see above): retried while GoogleServicesFramework starts.
 service dessert_gservices_ota /system/bin/sh -c "for t in 1 2 3 4 5 6 7 8 9 10 11 12; do date; content update --uri content://com.google.android.gsf.gservices/override --bind $DESSERT_GSERVICES_OTA_BIND && echo ok && break; sleep 10; done > /postinstall/dessert/logs/boot-$N/gservices-ota.txt 2>&1"
@@ -2471,6 +2490,7 @@ $DESSERT_PCTOOL_START
 $DESSERT_SYSUPDATE_START
 $DESSERT_APPS_START
 $DESSERT_GAMEBAR_START
+$DESSERT_ICONS_START
     start dessert_gservices_ota
 $DESSERT_PHONEHUB_START
 $DESSERT_SENSOR_TRIAL_START

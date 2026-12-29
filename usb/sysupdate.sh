@@ -1107,6 +1107,7 @@ cmd_request() {
   _wh=$(sed -En 's/^where (app|shared)$/\1/p' "$W/req" | head -n 1)
   _dp=$(sed -n 's/^deep \([01]\)$/\1/p' "$W/req" | head -n 1)
   _hd=$(sed -n 's/^hide \([01]\)$/\1/p' "$W/req" | head -n 1)
+  _ipk=$(sed -n 's/^pack \([A-Za-z0-9_.]\{1,200\}\)$/\1/p' "$W/req" | head -n 1)
   # the app's modification warning the user accepted with "Install anyway" (codes: Updater.warningCodes), kept in update/history.txt
   _aw=$(sed -n 's/^accepted_warning \([a-z,]\{1,100\}\)$/\1/p' "$W/req" | head -n 1)
   _pn=$(sed -n 's/^part \([a-z][a-z0-9_]\{0,35\}\)$/\1/p' "$W/req" | head -n 1)
@@ -1172,6 +1173,14 @@ cmd_request() {
       if pm trim-caches 9999G > "$W/tc" 2>&1; then
         sync; echo "$(( ($(df -k /data | awk 'END { print $4 }') - _cb) / 1024 ))" | respond done
       else respond failed < "$W/tc"; fi;;
+    icons)
+      # icon packs (icons.sh): pack = the pack's package for this user, "none" = every app's own icon, nothing = what is set now
+      [ -f "$G/icons.sh" ] || { echo "icon packs are not installed" | respond failed; exit 1; }
+      ( while sleep 10; do echo "working $(date +%s)" | respond running; done ) & _pp=$!
+      if [ -n "$_ipk" ]; then _o=$("${SU_BB:-/postinstall/busybox}" sh "$G/icons.sh" set "$_u" "$_ipk" 2>&1); _r=$?
+      else _o=$("${SU_BB:-/postinstall/busybox}" sh "$G/icons.sh" status "$_u" 2>&1); _r=$?; fi
+      kill "$_pp" 2>/dev/null; wait "$_pp" 2>/dev/null
+      if [ $_r = 0 ]; then echo "$_o" | respond done; else echo "$_o" | tail -n 5 | respond failed; fi;;
     cleanup) ( set -- cleanup "$G"; if [ -n "${SU_BB:-}" ]; then "$SU_BB" sh "$0" "$@"; else sh "$0" "$@"; fi ) 2>&1 | respond done;;
     cfg-read) ( if [ -n "${SU_BB:-}" ]; then "$SU_BB" sh "$0" cfg-read; else sh "$0" cfg-read; fi ) 2>&1 | respond done;;
     cfg-write)
