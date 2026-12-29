@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A small icon pack to test usb/icons.sh with: one picture of each kind (disc, rounded square, free drawing, light drawing, adaptive). -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="org.dessert86.testpack">
+    <application android:label="Dessert test pack" android:hasCode="false" android:icon="@drawable/disc">
+        <activity android:name=".None" android:exported="true"><intent-filter><action android:name="com.novalauncher.THEME" /><category android:name="android.intent.category.DEFAULT" /></intent-filter></activity>
+    </application>
+</manifest>

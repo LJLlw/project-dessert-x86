@@ -1,0 +1,22 @@
+<resources>
+  <item component="ComponentInfo{com.android.chrome/com.google.android.apps.chrome.Main}" drawable="disc"/>
+  <item component="ComponentInfo{com.android.settings/com.android.settings.Settings}" drawable="square"/>
+  <item component="ComponentInfo{com.google.android.gm/x.OldName}" drawable="star"/>
+  <item component="ComponentInfo{com.google.android.contacts/com.android.contacts.activities.PeopleActivity}" drawable="light"/>
+  <item component="ComponentInfo{com.google.android.apps.photos/com.google.android.apps.photos.home.HomeActivity}" drawable="disc"/>
+  <item component="ComponentInfo{com.google.android.calendar/com.android.calendar.AllInOneActivity}" drawable="square"/>
+  <item component="ComponentInfo{com.google.android.deskclock/com.android.deskclock.DeskClock}" drawable="adaptive"/>
+  <item component="ComponentInfo{com.google.android.youtube/com.google.android.youtube.LauncherActivity}" drawable="wide"/>
+  <item component="ComponentInfo{com.google.android.documentsui/com.android.documentsui.LauncherActivity}" drawable="square"/>
+  <item component="ComponentInfo{com.google.android.apps.youtube.music/com.google.android.apps.youtube.music.LauncherActivity}" drawable="disc"/>
+  <item component="ComponentInfo{com.google.android.apps.recorder/com.google.android.apps.recorder.ui.recordings.MainActivity}" drawable="star"/>
+  <item component="ComponentInfo{com.google.android.calculator/com.android.calculator2.Calculator}" drawable="square"/>
+  <item component="ComponentInfo{com.android.vending/com.android.vending.AssetBrowserActivity}" drawable="disc"/>
+  <item component="ComponentInfo{com.google.android.apps.docs/com.google.android.apps.docs.app.NewMainProxyActivity}" drawable="star"/>
+  <item component="ComponentInfo{com.google.android.keep/com.google.android.keep.activities.BrowseActivity}" drawable="missing_picture"/>
+  <item component="ComponentInfo{org.dessert86.updater/org.dessert86.updater.LauncherEntry}" drawable="disc"/>
+  <item component="ComponentInfo{me.weishu.kernelsu/me.weishu.kernelsu.ui.MainActivity}" drawable="adaptive"/>
+  <item component="ComponentInfo{org.dessert86.keytest/org.dessert86.keytest.MainActivity}" drawable="disc"/>
+  <item component="nonsense" drawable="disc"/>
+  <calendar component="ComponentInfo{a/b}" prefix="c_"/>
+</resources>

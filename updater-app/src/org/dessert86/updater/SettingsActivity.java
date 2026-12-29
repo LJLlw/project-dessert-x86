@@ -164,6 +164,11 @@ public class SettingsActivity extends Activity {
         contentCol.addView(lookCard);
         addMarginBottom(lookCard, 16);
 
+        // Card: icon packs (IconPacks, usb/icons.sh)
+        View iconCard = IconPacks.card(this);
+        contentCol.addView(iconCard);
+        addMarginBottom(iconCard, 16);
+
         // Card: where the app appears (launcher icon / Google's Settings entry)
         LinearLayout appCard = card("App access", "Where Dessert Toolbox appears");
         final boolean entry = Launcher.settingsEntry(this);

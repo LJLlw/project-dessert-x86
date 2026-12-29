@@ -169,6 +169,7 @@ on others). Choose the USB stick (UEFI). The Project Dessert menu offers:
 | 🟡 | Log in with the lid closed | The PIN, password or pattern page also shows on a dock's monitor. Google leaves it black on monitors without copy protection. Tested in an emulator, not yet on a real dock. Off switch: Dessert Toolbox → Boot options → Login page on every monitor |
 | 🟡 | Your own CPU limits | Highest speed, Turbo Boost and energy preference, set separately for battery and plugged in (Dessert Toolbox → Boot options). Not yet confirmed on hardware |
 | 🟡 | Motion sensors of newer Dell, HP and Lenovo laptops | Their makers' own sensor hub firmware (Lunar Lake and Panther Lake, such as ThinkPad X1, X9 and T14s 2-in-1), for rotation. Not tried on one yet |
+| 🟡 | Icon packs | Install any icon pack from the Play Store and choose it in Dessert Toolbox → Settings → Icon pack. The launcher, taskbar, Settings and window titles follow; Google's launcher stays. A few apps get a smaller picture on a white disc, and some keep their own icon. Tested in an emulator |
 | 🟡 | Let idle devices sleep | Disk, Wi-Fi, sound, camera and PCI Express links may sleep while unused. Off by default (Dessert Toolbox → Boot options → Battery). Not yet measured on hardware |
 | 🟡 | File encryption (beta) | Asked once by the installer, for new installs only ([what it protects](docs/data-encryption.md)) |
 | 🧪 | SELinux blocking (beta) | Blocks what Android's rules forbid instead of only logging it. Off by default (Dessert Toolbox → Boot options → Block with SELinux). Tried on one laptop, the Latitude 7320: everything worked except the built-in cameras, whose fix is not yet confirmed. No AMD laptop tried ([details](docs/selinux-enforce.md)) |
@@ -266,6 +267,7 @@ Also used, with thanks:
 - [File encryption](docs/data-encryption.md) (beta): what it protects, and what it doesn't
 - [SELinux blocking](docs/selinux-enforce.md) (beta): how to turn it on, when it turns itself off, and its limits
 - [System updates](docs/system-update.md): how the Dessert Toolbox finds, checks and installs updates
+- [Icon packs](docs/icon-packs.md): how they work with Google's launcher
 - [`porting.md`](porting.md): moving to a new Googlebook OS build
 - [`HANDOFF.md`](HANDOFF.md): rules, traps and open questions for people who change the code
 - Community: [Discord](https://discord.gg/GzF5mC4rzY)
