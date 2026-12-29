@@ -61,6 +61,13 @@ done <<'LIST'
 Surface Laptop 7|camera TOUCH|0018:0000045E:00000C9F|MSHW0264:00 045E:0C9F|touchpad|iptsd.conf
 Surface Pro 5|cover camera TOUCH|0000:0000045E:0000001F|IPTS 045E:001F|touchscreen|iptsd-surface-pro-5.conf
 Surface Pro 5 (older id, small letters)|TOUCH|0044:00001b96:0000001f|IPTS 1B96:001F|touchscreen|iptsd-surface-pro-5.conf
+Surface Pro 4|cover TOUCH|0000:00001B96:0000006A|IPTS 1B96:006A|touchscreen|iptsd-surface-pro-5.conf
+Surface Pro 4 (0021)|TOUCH|0000:00001B96:00000021|IPTS 1B96:0021|touchscreen|iptsd-surface-pro-5.conf
+Surface Pro 4 (0023)|TOUCH|0000:00001B96:00000023|IPTS 1B96:0023|touchscreen|iptsd-surface-pro-5.conf
+Surface Book 1|TOUCH|0000:00001B96:0000005E|IPTS 1B96:005E|touchscreen|iptsd-surface-book.conf
+Surface Book 2 (13)|camera TOUCH|0000:0000045E:00000021|IPTS 045E:0021|touchscreen|iptsd-surface-book.conf
+Surface Book 2 (15)|TOUCH|0000:0000045E:00000020|IPTS 045E:0020|touchscreen|iptsd-surface-book-2-15.conf
+Surface Laptop Studio 2|sensors TOUCH|0001:0000045E:00000C46|Intel Touch Host Controller|touchscreen|iptsd-surface-laptop-studio-2.conf
 Surface Laptop 1|TOUCH|0000:00001B96:00000979|IPTS 1B96:0979 Touchscreen|touchscreen|iptsd-surface-laptop-1.conf
 Surface Laptop 3|TOUCH keyboard touchpad|0000:0000045E:00000984|IPTS 045E:0984|touchscreen|iptsd-surface-laptop-3.conf
 Surface Laptop 3 (0983)|TOUCH|0000:0000045E:00000983|IPTS 045E:0983|touchscreen|iptsd-surface-laptop-3.conf
