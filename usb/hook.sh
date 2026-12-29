@@ -771,23 +771,29 @@ dessert_hwc() { # HWC3-SERVICE
 # The cost: a screenshot or recording can then show that page. Other protected windows stay protected.
 dessert_login_on_monitor() { # APK
   DESSERT_LOGIN_RC=
-  [ "${LOGIN_ON_MONITOR:-1}" = 0 ] && { log "hook: LOGIN_ON_MONITOR=0: the PIN page stays black on monitors without copy protection"; return 0; }
-  _lp=$G/patched/sysui-login.patch; _lt=${DESSERT_LOGIN_TMP:-/tmp}/dessert_sysui.apk
-  [ -f "$_lp" ] && [ -f "$1" ] || { log "hook: LOGIN_ON_MONITOR: the patch or SystemUI is missing: PIN page NOT patched"; return 1; }
+  # Apply exactly one verified patch to the original APK, even when both options are on.
+  _variant=login
+  if [ "${ROUND_MAXIMIZED:-0}" = 1 ] && [ "${WINDOW_CORNERS:-1}" != 0 ]; then
+    if [ "${LOGIN_ON_MONITOR:-1}" = 0 ]; then _variant=corners; else _variant=login-corners; fi
+  elif [ "${LOGIN_ON_MONITOR:-1}" = 0 ]; then
+    return 0
+  fi
+  _lp=$G/patched/sysui-$_variant.patch; _lt=${DESSERT_LOGIN_TMP:-/tmp}/dessert_sysui.apk
+  [ -f "$_lp" ] && [ -f "$1" ] || { log "hook: SystemUI $_variant: the patch or SystemUI is missing: NOT patched"; return 1; }
   if [ "$(sha256sum "$1" | cut -d' ' -f1)" != "$(sed -n 's/^orig //p' "$_lp")" ]; then
-    log "hook: LOGIN_ON_MONITOR: PIN page NOT patched (unexpected SystemUI, new Google build?)"; return 1
+    log "hook: SystemUI $_variant: NOT patched (unexpected SystemUI, new Google build?)"; return 1
   fi
   cp "$1" "$_lt" && chmod 644 "$_lt" && sed -n 's/^at //p' "$_lp" | while read -r _lo _lb; do
     printf "$_lb" | dd of="$_lt" bs=1 seek="$_lo" conv=notrunc 2>/dev/null || break
   done
   if [ "$(sha256sum "$_lt" 2>/dev/null | cut -d' ' -f1)" != "$(sed -n 's/^new //p' "$_lp")" ]; then
-    rm -f "$_lt"; log "hook: LOGIN_ON_MONITOR: patching SystemUI FAILED, Google's kept: PIN page NOT patched"; return 1
+    rm -f "$_lt"; log "hook: SystemUI $_variant: patching SystemUI FAILED, Google's kept: NOT patched"; return 1
   fi
   touch -r "$1" "$_lt"   # Google's date: with a new one Android would take it for another version at every start
-  ${DESSERT_MOUNT:-mount} --bind "$_lt" "$1" || { rm -f "$_lt"; log "hook: LOGIN_ON_MONITOR: SystemUI bind FAILED: PIN page NOT patched"; return 1; }
+  ${DESSERT_MOUNT:-mount} --bind "$_lt" "$1" || { rm -f "$_lt"; log "hook: SystemUI $_variant: SystemUI bind FAILED: NOT patched"; return 1; }
   # the copy has no SELinux label, and apps may read only files with SystemUI's
   DESSERT_LOGIN_RC="    restorecon ${1#${NEWROOT:-/new}}"
-  log "hook: LOGIN_ON_MONITOR: the PIN page also shows on monitors without copy protection (SystemUI patched)"
+  log "hook: SystemUI $_variant: SystemUI patched"
 }
 
 # App Cast (phone app streaming) attestation capture, default off. APPCAST_DEBUG=1 in dessert.cfg starts
