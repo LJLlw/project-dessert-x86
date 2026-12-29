@@ -56,6 +56,24 @@ dessert_load_ipu6_isys() {
   fi
 }
 
+# The same for the other drivers whose devices sit on the auxiliary bus: such a device has no "modalias" file, so the pass over /sys
+# does not see it. IPU7: the camera interface of Lunar and Panther Lake. usbio and usb_ljca: USB chips that camera sensors hang on; without
+# their I2C and GPIO parts the sensors do not exist.
+dessert_load_camera_helpers() {
+  PROC_MODULES=${DESSERT_PROC_MODULES:-/proc/modules}
+  while read -r _hp _hs; do
+    grep -q "^$_hp " "$PROC_MODULES" 2>/dev/null || continue
+    for _hm in $_hs; do
+      grep -q "^$_hm " "$PROC_MODULES" && continue
+      if modprobe -q "$_hm"; then log "hwdetect: loaded $_hm (part of $_hp)"; else log "hwdetect: modprobe $_hm FAILED (part of $_hp)"; fi
+    done
+  done <<EOF
+usbio gpio_usbio i2c_usbio
+usb_ljca gpio_ljca i2c_ljca spi_ljca
+intel_ipu7 intel_ipu7_isys
+EOF
+}
+
 # BusyBox modprobe ignores modules.softdep. Register the PMIC child drivers before
 # INT3472 probes so its MFD cells are handled in clock, regulator, GPIO order.
 dessert_load_tps68470_children() {
@@ -525,6 +543,7 @@ dessert_coldplug_pass() {
   DESSERT_LONG_MODS=$(echo "$_cp_ma" | dessert_long_modaliases)
   if [ -n "$DESSERT_LONG_MODS" ]; then modprobe -a -q -b $DESSERT_LONG_MODS 2>/dev/null; fi
   dessert_load_ipu6_isys
+  dessert_load_camera_helpers
 }
 
 # After a pass that loaded drivers: wait until their new devices stop appearing (the modalias count is unchanged for two 0.2 s
@@ -851,7 +870,7 @@ EOF
   echo "platform: $_cname ($_cid, $_cbdf, driver ${_cdrv:-none}): Intel config folder $_cver"
   case "$_cver" in
     ipu6sepla) echo "  Intel's camera libraries have no Jasper Lake build: no camera pack for this platform" ;;
-    ipu7) echo "  IPU7 (Lunar/Panther Lake) needs Intel's ipu7 HAL and libraries: not in this pack" ;;
+    ipu7) echo "  IPU7 (Lunar/Panther Lake): the front camera runs through Dessert's own program (surface/surface-camera.sh), without Intel's pack" ;;
   esac
   [ -f "$_ci" ] || echo "  (no $_ci: tuning coverage unknown)"
   _cn=0; _ccov=0; _cav=

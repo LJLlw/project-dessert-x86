@@ -20,14 +20,14 @@ computer that is not meant they end by themselves.
 `Vendor_045e_Product_0c9f.idc` tells Android that the Laptop 7's new input device is a touchpad.
 
 **Camera.** `surface-camera.sh` runs `surface-webcam`, which develops the pictures of the Laptop 7's front camera, and presents it to Android as
-a USB webcam. The `*fake_uvc_desc*.bin` files are the descriptions such a webcam would give of itself. Those that begin with `latitude` belong to
+a USB webcam. It does the same for the front camera of every other laptop with Lunar or Panther Lake (`CAMERA_IPU7` in `dessert.cfg`). The `*fake_uvc_desc*.bin` files are the descriptions such a webcam would give of itself. Those that begin with `latitude` belong to
 the Dell Latitude 7320, which uses the same trick.
 
 **Sleep, lid and power profiles.** `sleep-guard.sh`; its first lines say what it does on which model.
 
 ## Programs
 
-`tools/build_surface_tools.sh` makes all three. `iptsd` and `iptsd-check-device` are in git, so that every image and update has them.
+`tools/build_surface_tools.sh` makes all three. `iptsd`, `iptsd-check-device` and `surface-webcam` are in git, so that every image and update has them.
 `surface-webcam` (source: `kernel/surface_webcam/`) is not.
 
 `iptsd` is GPL-2.0-or-later. It comes from linux-surface; we use alex-lentz's version, which knows the Laptop 7. The build script names the exact

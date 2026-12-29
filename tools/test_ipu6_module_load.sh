@@ -36,6 +36,18 @@ printf 'intel_ipu6 123 0 - Live 0\nintel_ipu6_isys 456 1 - Live 0\n' > "$DESSERT
 dessert_load_ipu6_isys
 test "$(wc -l < "$REQUESTS")" -eq 1
 
+# the other drivers on the auxiliary bus: each only when its parent is there, and only once
+dessert_load_camera_helpers
+test "$(wc -l < "$REQUESTS")" -eq 1
+printf 'intel_ipu7 1 0 - Live 0\nusbio 1 0 - Live 0\ni2c_usbio 1 0 - Live 0\n' > "$DESSERT_PROC_MODULES"
+dessert_load_camera_helpers
+test "$(sed 1d "$REQUESTS" | xargs)" = "-q gpio_usbio -q intel_ipu7_isys"
+printf 'usb_ljca 1 0 - Live 0\n' > "$DESSERT_PROC_MODULES"
+dessert_load_camera_helpers
+test "$(sed 1,3d "$REQUESTS" | xargs)" = "-q gpio_ljca -q i2c_ljca -q spi_ljca"
+grep -q 'loaded intel_ipu7_isys (part of intel_ipu7)' "$LOG"
+printf -- '-q intel_ipu6_isys\n' > "$REQUESTS"
+
 DESSERT_SYSFS_ROOT=$TMP/sys
 mkdir -p "$DESSERT_SYSFS_ROOT/bus/media/devices/media0" \
     "$DESSERT_SYSFS_ROOT/bus/i2c/devices/i2c-OVTI8856:00" \

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""test_surface_modules.py [KERNEL] -- the drivers for Microsoft Surface, their cameras and their Wi-Fi, loaded and taken out one by one on a
+"""test_surface_modules.py [KERNEL] -- the drivers for Microsoft Surface, their cameras and their Wi-Fi, and for cameras on Lunar Lake, loaded and taken out one by one on a
 virtual computer. No Surface is in there, so this shows only that they load, wait for nothing and leave no kernel warning."""
 import pathlib
 import re
@@ -12,7 +12,7 @@ import guest  # noqa: E402
 
 MODULES = '''hid-multitouch hid-surface surface_fan surface_temp soc_button_array dw9719 ov5693 ov7251 mwifiex_pcie surface_aggregator
 surface_aggregator_registry surface_platform_profile surfacepro3_button intel_skl_int3472_discrete intel_skl_int3472_tps68470
-surface_charger surface_dtx surface_hotplug intel-thc ipts intel-quickspi'''.split()
+surface_charger surface_dtx surface_hotplug intel-thc ipts intel-quickspi usbio gpio-usbio i2c-usbio intel-ipu7 intel-ipu7-isys ov02c10 ov02e10 ov08x40'''.split()
 SCRIPT = guest.SHELL + '''D=$(ls -d /lib/modules/*)
 for m in %s; do
   n=$(echo $m | tr - _); echo "BEGIN $n"

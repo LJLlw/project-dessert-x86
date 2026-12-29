@@ -177,7 +177,7 @@ Works: Wi-Fi, Bluetooth, keyboard, touchpad, touch screen, speakers, headset, mi
 | Keyboard, battery, fan: behind Microsoft's own controller | `kernel/small_changes.py` |
 | Speakers and microphone: two SoundWire chips | `kernel/small_changes.py`, `usb/audio/*surface_laptop_7.xml` |
 | Touchpad: sends pictures of the fingers | iptsd, `usb/surface/iptsd-run.sh`, built by `tools/build_surface_tools.sh` |
-| Camera: OV02C10 on an IPU7 | `kernel/surface_webcam/` |
+| Camera: OV02C10 on an IPU7 | `kernel/surface_webcam/` (it also finds the front camera of other laptops with Lunar or Panther Lake) |
 | Lid and sleep | `usb/surface/sleep-guard.sh` |
 | Double pictures, a screen that freezes | `XE_PARAMS="enable_fbc=0 enable_psr=0"` in `dessert.cfg` |
 

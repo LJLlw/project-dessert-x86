@@ -2007,6 +2007,15 @@ if mount --bind /dessert /new/postinstall; then
     *[Ss][Uu][Rr][Ff][Aa][Cc][Ee]*) SURFACESTART=$(printf 'start dessert_camera\n    start dessert_sleep_guard');;
     "Latitude 7320 Detachable") [ "${CAMERA:-1}" = 0 ] || SURFACESTART="start dessert_camera";;
   esac
+  # Lunar and Panther Lake: the program for the Surface Laptop 7's camera also finds that of other laptops
+  case $SURFACESTART in "#"*)
+    [ "${CAMERA_IPU7:-auto}" = 0 ] || for _pci in "${DESSERT_PCI:-/sys/bus/pci/devices}"/*; do
+      case "$(cat "$_pci/vendor" "$_pci/device" 2>/dev/null | tr '\n' :)" in 0x8086:0x645d:|0x8086:0xb05d:) ;; *) continue;; esac
+      SURFACESTART="start dessert_camera"
+      log "hook: IPU7 camera at ${_pci##*/}: starting dessert_camera"
+      break
+    done;;
+  esac
   # Intel's IPU3 of the 6th to 8th generation (8086:9d32) only hands on what the camera sensor sees: device/ipu3-webcam makes pictures of it for
   # Android's USB camera HAL, in the place of the bridge above. The rotation daemon is for the one tablet it was tested on.
   CAMSTART="# dessert: no IPU3 camera" AUTOROTATESTART="# dessert: no rotation daemon" TABLETDIAGSTART=
@@ -2624,7 +2633,7 @@ service dessert_iptsd /system/bin/sh /postinstall/dessert/surface/iptsd-run.sh $
     oneshot
     disabled
 
-# The camera of the Surface Laptop 7.
+# The camera of laptops with Lunar or Panther Lake, first of all the Surface Laptop 7, and the camera bridge of the Latitude 7320.
 service dessert_camera /system/bin/sh /postinstall/dessert/surface/surface-camera.sh $N
     user root
     group root
