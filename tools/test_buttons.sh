@@ -66,6 +66,18 @@ K=$HERE/../kernel/dessert_volkeys/dessert-volkeys.c
 grep -q '#define VK_NAME "Project Dessert x86 volume buttons"' "$K" && grep -q 'KEY_MUTE, KEY_VOLUMEDOWN, KEY_VOLUMEUP' "$K" &&
   grep -q 'static char \*match = "AT Translated Set 2 keyboard";' "$K" && ok "module: name, keys, source device" || bad "module source changed"
 
+# ---------------------------------------------------------------- dessert_layoutkey_load
+DESSERT_INSMOD=fake_insmod; : > "$G/kmod/dessert-layoutkey.ko"
+lk() { rm -f "$T/insmod"; : > "$T/log"; dessert_layoutkey_load; }
+lk; [ ! -f "$T/insmod" ] && ok "layout keys: not loaded unless asked for" || bad "layout keys: loaded without LAYOUT_KEYS"
+for v in alt ctrl; do
+  LAYOUT_KEYS=$v; lk; [ "$(cat "$T/insmod" 2>/dev/null)" = "$G/kmod/dessert-layoutkey.ko chord=$v" ] && ok "LAYOUT_KEYS=$v: loaded" || bad "LAYOUT_KEYS=$v: not loaded"
+done
+LAYOUT_KEYS='x; reboot'; lk; [ ! -f "$T/insmod" ] && ok "LAYOUT_KEYS with something else: nothing" || bad "LAYOUT_KEYS takes anything"
+LAYOUT_KEYS=alt; rm "$G/kmod/dessert-layoutkey.ko"; lk; unset LAYOUT_KEYS DESSERT_INSMOD
+grep -q 'dessert-layoutkey.ko missing' "$T/log" && ok "layout keys: missing module logged" || bad "layout keys: missing module not handled"
+grep -q '^  dessert_layoutkey_load$' "$U/hook.sh" && ok "hook.sh loads the layout keys" || bad "hook.sh does not load the layout keys"
+
 # ---------------------------------------------------------------- dessert_keylog
 for i in 3 4 14 21 23; do mkdir -p "$T/sys/class/input/event$i/device"; done
 echo 'Project Dessert x86 volume buttons' > "$T/sys/class/input/event23/device/name"

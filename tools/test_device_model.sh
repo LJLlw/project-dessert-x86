@@ -10,7 +10,7 @@ check() { # TEXT COMMAND...
   if "$@"; then echo "ok   $_text"; else echo "FAIL $_text"; bad=$((bad + 1)); fi
 }
 
-echo 'dessert_cpu_limits_props() { :; }' > "$T/part"        # has a test of its own (test_power.sh)
+echo 'dessert_cpu_limits_props() { :; }; dessert_slow_disk() { :; }; dessert_slow_disk_props() { :; }' > "$T/part"        # has a test of its own (test_power.sh)
 sed -n '/^case "\$DENSITY" in/,/^} > \/tmp\/vendor.build.prop/p' usb/hook.sh |
   sed "s,/new/vendor/build.prop,$T/google,g; s,/tmp/vendor.build.prop,$T/ours,g; s/ && mount --bind.*//" >> "$T/part"
 check "the part of hook.sh is there" grep -q DEVICE_MODEL "$T/part"

@@ -17,6 +17,7 @@ die() { echo "build_kmods: $*" >&2; exit 1; }
 
 if [ "${1:-}" != --check ]; then
   sh "$ROOT/tools/build_volkeys.sh" > /dev/null || die "dessert-volkeys.ko did not build"
+  sh "$ROOT/tools/build_layoutkey.sh" > /dev/null || die "dessert-layoutkey.ko did not build"
   sh "$ROOT/tools/build_v4l2loopback.sh" > /dev/null || die "v4l2loopback.ko did not build"
   sh "$ROOT/tools/build_lid_guard.sh" > /dev/null || die "dessert-lid-guard.ko did not build"
   sh "$ROOT/tools/build_torch.sh" > /dev/null || die "dessert-torch.ko did not build"
