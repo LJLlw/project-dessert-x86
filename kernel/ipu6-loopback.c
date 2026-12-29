@@ -1810,8 +1810,9 @@ static int ae_control_from_query(struct ae_control *c, const struct v4l2_queryct
 	if (q->id == V4L2_CID_DIGITAL_GAIN && q->default_value > 0 &&
 	    (min <= 0 || (surface_sensor && q->default_value > min)))
 		min = q->default_value;
-	/* OV5693 reports analogue gain in 1/16x units (1..127, 16 = 1.0x). */
-	if (surface_sensor && q->id == V4L2_CID_ANALOGUE_GAIN && min == 1 && q->maximum == 127)
+	/* OV5693: analogue gain in 1/16x units (1..2047, 16 = 1.0x). Up to kernel #135 its driver said 1..127 and meant whole steps, so that
+	 * 16 was 16x (kernel/stable/0069). */
+	if (surface_sensor && q->id == V4L2_CID_ANALOGUE_GAIN && min == 1 && q->maximum >= 127)
 		min = 16;
 	if (min <= 0 || q->maximum < min)
 		return -1;
