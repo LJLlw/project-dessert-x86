@@ -79,3 +79,4 @@
 0067-media-dw9719-wait-for-the-lens-of-the-Surface-Go-2.patch
 0068-HID-surface-ignore-a-stuck-Fn-key.patch
 0069-media-Surface-cameras-daisy-chain-light-gain-infrared.patch
+0070-HID-intel-ish-hid-firmware-by-product-family.patch

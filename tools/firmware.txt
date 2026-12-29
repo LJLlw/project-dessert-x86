@@ -1,6 +1,7 @@
 # Firmware from linux-firmware for usb/firmware, besides what the kernel's modules name themselves (tools/fetch_firmware.py reads that
 # from usb/modules). Needed here: chips whose driver puts the file name together while it runs, and families that are taken whole.
 # A line is the start of a path; with a * it is a whole path, and the * stands for anything but a "/".
+# With an @: the start of the name of links to files in other folders.
 
 # graphics
 i915/
@@ -57,5 +58,7 @@ intel/ipu/ipu7_fw.bin
 intel/ipu/ipu7ptl_fw.bin
 intel/ipu/ipu8_fw.bin
 
-# sensor hub, on boards whose BIOS does not load it
+# sensor hub, on boards whose BIOS does not load it. Dell's, HP's and Lenovo's own are in the makers' folders; the driver looks for them by the
+# names of the links in intel/ish/, which are made of checksums of the laptop's maker and product family.
 intel/ish/
+@intel/ish/
