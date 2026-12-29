@@ -667,6 +667,7 @@ check "report: bluetooth.txt has the link speed from the log, and nothing else o
 check "report: bluetooth.txt has no device name and no address" "! grep -qE 'earbuds|12:34:56' '$RB'"
 rm -rf "$T/rg/b" "$RO"/*; SU_LOGCAT=$T/rg/logcat SU_DUMPSYS=$T/rg/dumpsys RP --last 9 > /dev/null 2>&1; mkdir -p "$T/rg/b"; tar -C "$T/rg/b" -xzf "$RO"/*.tar.gz
 check "report: no bluetooth.txt in an automatic error report" "[ -z \"\$(find '$T/rg/b' -name bluetooth.txt)\" ]"
+check "report: no apps.txt in an automatic error report" "[ -z \"\$(find '$T/rg/b' -name apps.txt)\" ]"
 check "report: no sound.txt in an automatic error report" "[ -z \"\$(find '$T/rg/b' -name sound.txt)\" ]"
 # sound, likewise only in a report a person sends: cards, USB streams, outputs; no Bluetooth device's name
 mkdir -p "$T/rg/asound/card1"; echo ' 1 [Dock           ]: USB-Audio - Logi Dock' > "$T/rg/asound/cards"; echo 046d:0af4 > "$T/rg/asound/card1/usbid"; echo 'Status: Running' > "$T/rg/asound/card1/stream0"
@@ -689,6 +690,41 @@ rm -rf "$T/rg/b" "$RO"/*; SU_ASOUND=$T/rg/asound SU_LOGCAT=$T/rg/logcat SU_DUMPS
 check "report: sound.txt has the cards, the USB device and its stream" "grep -q 'Logi Dock' '$RB' && grep -q '046d:0af4' '$RB' && grep -q 'Status: Running' '$RB'"
 check "report: sound.txt has the outputs and the sound service's USB errors, nothing else" "grep -q 'Device Role(2)' '$RB' && grep -q 'OUT_USB_DEVICE' '$RB' && grep -q 'Build USB driver' '$RB' && ! grep -qE 'unrelated|private line' '$RB'"
 check "report: sound.txt has no Bluetooth device's name and no address" "grep -q BLUETOOTH_A2DP '$RB' && ! grep -qE 'earbuds|12:34:56' '$RB'"
+# apps that hang or crash, likewise: Android's reason and the main thread only, no web address
+mkdir -p "$T/rg/anr"
+cat > "$T/rg/anr/anr_2026-12-29-01-02-03-004" <<'EOT'
+Subject: Input dispatching timed out (com.android.chrome/Main https://private.example/page is not responding)
+
+----- pid 4242 at 2026-12-29 01:02:03 -----
+Cmd line: com.android.chrome
+
+"Signal Catcher" daemon prio=10 tid=2 Runnable
+  at secret.other.Thread.run(Other.java:1)
+
+"main" prio=5 tid=1 Native
+  at org.chromium.base.Lock.wait(Lock.java:10)
+
+"worker" prio=5 tid=9 Native
+  at secret.other.Worker.run(Worker.java:1)
+
+----- pid 5 at 2026-12-29 01:02:03 -----
+Cmd line: system_server
+
+"main" prio=5 tid=1 Native
+  at second.process.Main.run(Main.java:1)
+EOT
+cat > "$T/rg/logcat" <<'EOT'
+#!/bin/sh
+echo '12-29 01:02:03.1 100 101 E ActivityManager: ANR in com.android.chrome (com.android.chrome/.Main)'
+echo '12-29 01:02:03.2 100 101 E ActivityManager: Reason: Input dispatching timed out at https://private.example/x?y=1 waited 5000ms'
+echo '12-29 01:02:03.3 100 101 E CCodec  : allocation failed'
+echo '12-29 01:02:03.4 100 101 D CCodec  : all is well'
+echo '12-29 01:02:03.5 100 101 I other: private line'
+EOT
+rm -rf "$T/rg/b" "$RO"/*; SU_ANR=$T/rg/anr SU_LOGCAT=$T/rg/logcat SU_DUMPSYS=$T/rg/dumpsys RP > /dev/null 2>&1; mkdir -p "$T/rg/b"; tar -C "$T/rg/b" -xzf "$RO"/*.tar.gz; RB=$(ls -d "$T/rg/b"/dessert86-report-*)/system/apps.txt
+check "report: apps.txt has the hang, its reason and the video service's error" "grep -q 'ANR in com.android.chrome' '$RB' && grep -q 'Reason: Input dispatching timed out' '$RB' && grep -q 'allocation failed' '$RB' && grep -q 'system/apps.txt' '${RB%/system/apps.txt}/REPORT.md'"
+check "report: apps.txt has the first process's main thread and no other thread" "grep -q 'org.chromium.base.Lock.wait' '$RB' && ! grep -qE 'secret.other|second.process' '$RB'"
+check "report: apps.txt has no web address and nothing else of the log" "! grep -qE 'private|all is well' '$RB'"
 check "report: SHA256SUMS matches" "(cd '$RX' && sha256sum -c --quiet SHA256SUMS)"
 check "report: the id stays the same next time" "RP > '$T/rg/r2' && [ \"\$(grep '^id=' '$T/rg/r1')\" = \"\$(grep '^id=' '$T/rg/r2')\" ]"
 printf '#!/bin/sh\necho "[    9.6] FAT-fs (sdq2): Volume was not properly unmounted. Some data may be corrupt. Please run fsck."\n' > "$T/rg/dmesg"; chmod +x "$T/rg/dmesg"
