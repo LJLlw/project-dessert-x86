@@ -6,13 +6,14 @@
 #   DEFAULT_XML  audio/audio_default.xml, which names the card and the folder
 #   OUT, NAME    writes OUT/NAME/ and OUT/audio_default.xml
 #   ID, NAME     as in /proc/asound/cards: 0 [ID ]: driver - CARD_NAME
-# ASOUND and INPUTS are other places to look in than /proc/asound and /proc/bus/input/devices, for the test.
+# ASOUND, INPUTS and SOUNDWIRE are other places to look in than /proc/asound, /proc/bus/input/devices and /sys/bus/soundwire/devices, for the test.
 #
 # What the card's PCM devices are for can only be seen from their names in /proc/asound/pcm:
 #   00-00: HDA Analog (*) :  : playback 1 : capture 1     headphones; speakers too, if none is called "Speaker"; the headset's microphone
 #   00-02: Speaker (*) :  : playback 1                    chips on SoundWire
 #   00-03: HDMI1 (*) :  : playback 1
 #   00-06: DMIC (*) :  : capture 1                        the microphones in the lid; without this, they are on the analog device
+#   00-04: Microphone (*) :  : capture 1                  the same, for chips on SoundWire
 #   00-31: HDA Analog Deep Buffer (*) :  : playback 1     another way into the first one: not for us
 # Where that says nothing, the numbers of the template stay.
 set -eu
@@ -48,7 +49,7 @@ devices=$(awk -v ours="${number:-none}" '
     text = tolower($0); sub(/^[^ ]* */, "", text)
     plays = text ~ / : playback [1-9]/; records = text ~ / : capture [1-9]/
     sub(/ : (playback|capture) [0-9].*/, "", text)
-    dmic = records && !plays && text ~ /dmic/
+    dmic = records && !plays && text ~ /dmic|microphone/
     if (card "" != ours) { if (dmic) print "other_dmic", card, device; next }
     if (text ~ /deep ?buffer|echo|loopback|bluetooth|offload|reference|(^| )(sco|hfp|a2dp)( |$)/) next
     if (dmic) use = text ~ /16 *k/ ? "dmic_16k" : "dmic"             # 16 kHz is for speech recognition: second choice
@@ -110,6 +111,40 @@ awk '
   /name="Speaker Playback Switch"/ { also("Bass Speaker Playback Switch") }
   /name="Capture Switch"/ { also("Mic Capture Switch"); also("Headset Mic Capture Switch") }
 ' "$FOLDER/mixer_paths.xml" > "$FOLDER/new" && mv "$FOLDER/new" "$FOLDER/mixer_paths.xml"
+
+# ---- what the chips of a SoundWire card need ----
+# They start silent, each in its own way: soundwire.txt has the list. How many amplifiers there are decides what each one plays.
+if [ "$ID" = sofsoundwire ]; then
+  amps=
+  for chip in 1308 1316 1318 1320; do
+    set -- "${SOUNDWIRE:-/sys/bus/soundwire/devices}"/sdw:*:025d:$chip:*/driver
+    [ ! -e "$1" ] || amps="$amps rt$chip=$#"
+  done
+  awk -v amps="$amps" '
+    function xml(text) { gsub(/&/, "\\&amp;", text); return text }
+    function control(name, value) { lines[part] = lines[part] indent "<ctl name=\"" xml(name) "\" value=\"" xml(value) "\" />\n" }
+    BEGIN { n = split(amps, list, " "); for (i = 1; i <= n; i++) { split(list[i], one, "="); count[one[1]] = one[2] } }
+    FNR == NR {
+      if (/^#/ || !NF) next
+      if (/^\[/) { part = substr($0, 2, length($0) - 2); indent = part == "start" ? "\t" : "\t\t"; next }
+      at = index($0, "="); name = substr($0, 1, at - 1); value = substr($0, at + 1)
+      if (name !~ /-N /) { control(name, value); next }
+      chip = name; sub(/-N .*/, "", chip)
+      for (i = 1; i <= count[chip]; i++) {
+        numbered = name; sub(/-N /, "-" i " ", numbered)
+        side = i % 2 ? "L" : "R"
+        plays = value
+        if (value == "{L,R}") plays = count[chip] == 1 ? "L,R" : side "," side
+        if (value == "{LR}") plays = count[chip] == 1 ? "LR" : side side
+        control(numbered, plays)
+      }
+      next
+    }
+    /^\t<path name=/ && !started++ { printf "%s", lines["start"] }
+    { print }
+    /^\t<path name=/ { split($0, part_name, "\""); printf "%s", lines[part_name[2]] }
+  ' "$HERE/soundwire.txt" "$FOLDER/mixer_paths.xml" > "$FOLDER/new" && mv "$FOLDER/new" "$FOLDER/mixer_paths.xml"
+fi
 
 echo "pcm map: card=${number:-?} playback-default=${play:--} speaker-playback=${speaker:--} headphone-playback=${play:--} analog-capture=${record:--} dmic=${dmic:--} internal-mic=${mic:+$mic_card,}${mic:--} hdmi=${hdmi:--}; $jacks"
 [ -z "$number" ] || sh "$HERE/volmax.sh" "$ASOUND/card$number" "$FOLDER/mixer_paths.xml" || true

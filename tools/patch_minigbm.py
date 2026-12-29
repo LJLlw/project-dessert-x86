@@ -16,6 +16,9 @@ amdgpu, libminigbm_gralloc.so
     512 instead of 32 gives that. The longer rounding code sits in the filler bytes before the function.
   * RGBA_8888 is announced to the display as XB24 instead of AB24. The bytes in memory are the same, and Intel graphics before Skylake
     cannot show AB24 on the main plane.
+  * NV12, the pictures of a video decoder, may also go to the screen. Without this an app that shows a video in a layer of its own (Reddit,
+    GeForce Now) got no picture at all with AMD_VIDEO=1: the generic entry allows decoding and showing, but not both for one buffer.
+  * P010, the same with 10 bits (HDR), which the generic entry does not have at all.
 amdgpu, libgbm.so
   * The generic entry here is "vkms", a virtual test display. Its name pointer moves to the "amdgpu" text the library already has.
 arl, both
@@ -47,6 +50,11 @@ EDITS = {
         # filler                         ->  add $511,%r12d; and $0xfe00,%r12w; ret
         (0xE422, b'\xcc' * 14, bytes.fromhex('4181c4ff010000 664181e400fe c3')),
         (0x1A303, b'\xb8AB24', b'\xb8XB24'),
+        # mov $0x60c0,%ecx (camera, video) for NV12  ->  the same and SCANOUT
+        (0xEFDC, bytes.fromhex('b9c0600000'), bytes.fromhex('b9c1600000')),
+        # "NV21: also for the encoder" (NV21 is not used here)  ->  "P010: for all of that"
+        (0xF002, bytes.fromhex('b900400000'), bytes.fromhex('b9f17e0300')),
+        (0xF00A, b'\xbeNV21\xe8' + bytes.fromhex('acba0000'), b'\xbeP010\xe8' + bytes.fromhex('9cba0000')),
     ],
     ('amdgpu', LIBGBM): [
         (0x2C740, (0x66DD).to_bytes(8, 'little'), (0x6B63).to_bytes(8, 'little')),      # address of "vkms" -> address of "amdgpu"

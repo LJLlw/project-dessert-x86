@@ -51,6 +51,11 @@ CARDS = {
         [sof(0, 'Jack Out', P), sof(1, 'Jack In', C), sof(2, 'Speaker', P), sof(5, 'HDMI1', P), sof(6, 'HDMI2', P), sof(7, 'HDMI3', P),
          sof(31, 'Deepbuffer Jack Out', P), sof(35, 'Deepbuffer Speaker', P)], [],
         (2, 0, 1, 1, [5, 6, 7], 'Headphone Mic', 'Headphone Mic')),
+    'Latitude 7320 Detachable (SoundWire, report 8a5e3288: the microphones are called so)': (
+        [(0, 'sofsoundwire', 'sof-soundwire')], 0,
+        [sof(0, 'Jack Out', P), sof(1, 'Jack In', C), sof(2, 'Speaker', P), sof(4, 'Microphone', C), sof(5, 'HDMI 1', P), sof(6, 'HDMI 2', P),
+         sof(7, 'HDMI 3', P), sof(31, 'Jack Out DeepBuffer', P)], ['Headset Jack'],
+        (2, 0, 4, 1, [5, 6, 7], 'Headset Jack', 'Headset Jack')),
     'Yoga Slim 7 14ILL10 (SoundWire, CS42L43)': (
         [(0, 'sofsoundwire', 'sof-soundwire')], 0,
         [sof(0, 'Jack Out', P), sof(1, 'Jack In', C), sof(2, 'Speaker', P), sof(5, 'HDMI1', P), sof(6, 'HDMI2', P), sof(7, 'HDMI3', P),
@@ -77,7 +82,7 @@ CARDS = {
 }
 
 
-def make(folder, cards, ours, pcm, jacks):
+def make(folder, cards, ours, pcm, jacks, amplifiers=()):
     """gen_config.sh for one card: (its folder, what it printed)"""
     number, ident, name = cards[ours]
     folder.mkdir()
@@ -89,8 +94,11 @@ def make(folder, cards, ours, pcm, jacks):
             (folder / f'card{n}').mkdir()
             (folder / f'card{n}/codec#0').write_text('Codec: Test\n')
     (folder / 'inputs').write_text('N: Name="Lid Switch"\n' + ''.join(f'I: Bus=0000\nN: Name="{name} {jack}"\n' for jack in jacks))
+    for n, chip in enumerate(amplifiers):
+        (folder / f'soundwire/sdw:0:{n}:025d:{chip}:01/driver').mkdir(parents=True)
     run = subprocess.run(['sh', AUDIO / 'gen_config.sh', AUDIO / 'dessert-hda-pch', AUDIO / 'audio_default.xml', folder / 'out', 'dessert-gen', ident, name],
-                         env={'PATH': '/usr/bin:/bin', 'ASOUND': str(folder), 'INPUTS': str(folder / 'inputs')}, capture_output=True, text=True)
+                         env={'PATH': '/usr/bin:/bin', 'ASOUND': str(folder), 'INPUTS': str(folder / 'inputs'),
+                              'SOUNDWIRE': str(folder / 'soundwire')}, capture_output=True, text=True)
     assert run.returncode == 0 and not run.stderr, run.stdout + run.stderr
     return folder / 'out', run.stdout
 
@@ -121,6 +129,32 @@ def check(folder, cards, ours, pcm, jacks, want):
                            'Bass Speaker Playback Switch': '1 1', 'Mic Capture Switch': '1 1', 'Headset Mic Capture Switch': '1 1'}.items():
         assert controls.get(control) == value, f'{control}: {controls.get(control)}'
     ET.parse(out / 'dessert-gen/volume_curves.xml')
+
+
+def soundwire(folder):
+    """the switches of SoundWire chips: how many amplifiers there are, and that other cards do not get any of it"""
+    folder.mkdir()
+    pcm = [sof(0, 'Jack Out', P), sof(2, 'Speaker', P), sof(4, 'Microphone', C)]
+    def mixer(name, ident, amplifiers):
+        out, _ = make(folder / name, [(0, ident, 'a card')], 0, pcm, [], amplifiers)
+        root = ET.parse(out / 'dessert-gen/mixer_paths.xml').getroot()
+        # every name once in its place
+        for place in [root, *root.findall('path')]:
+            names = [c.get('name') for c in place.findall('ctl')]
+            assert len(names) == len(set(names)), names
+        return {None: {c.get('name'): c.get('value') for c in root.findall('ctl')}} | {
+            p.get('name'): {c.get('name'): c.get('value') for c in p.findall('ctl')} for p in root.findall('path')}
+    one, two, none = mixer('one', 'sofsoundwire', ['1316']), mixer('two', 'sofsoundwire', ['1308', '1308']), mixer('none', 'sofhdadsp', ['1316'])
+    speaker = {k: v for k, v in one['Speaker'].items() if k.startswith('rt1')}
+    assert speaker == {'rt1316-1 RX Channel Select': 'L,R', 'rt1316-1 DAC Switch': '1 1'}, speaker
+    speaker = {k: v for k, v in two['Speaker'].items() if k.startswith('rt1')}
+    assert speaker == {f'rt1308-{n} {what}': value for n, side in ((1, 'LL'), (2, 'RR'))
+                       for what, value in (('RX Channel Select', side), ('DAC L Switch', '1'), ('DAC R Switch', '1'))}, speaker
+    for card in one, two:
+        assert card[None]['rt714 ADC 22 Mux'] == 'DMIC3' and card[None]['Master Playback Volume'] == '87'
+        assert card['InternalMic']['rt714 FU02 Capture Switch'] == '1 1 1 1' and card['Mic']['rt711 FU0F Capture Switch'] == '1 1'
+        assert 'Speaker Playback Switch' in card['Speaker'] and 'start' not in card
+    assert not [k for place in none.values() for k in place if k.startswith('rt')]
 
 
 def the_template(folder):
@@ -163,7 +197,9 @@ def single_laptops(folder):
             assert hifi.findtext(path) == value, f'{name}: {path} is {hifi.findtext(path)}'
         if name == 'latitude_7320':
             assert paths['Speaker'] == {'rt1316-1 RX Channel Select': 'L,R', 'rt1316-1 DAC Switch': '1 1'}
-            assert paths['Mic'] == {'rt711 FU0F Capture Switch': '1'} and paths['InternalMic'] == {'rt714 FU02 Capture Switch': '1'}
+            assert paths['Mic'] == {'rt711 ADC 22 Mux': 'MIC2', 'rt711 FU0F Capture Volume': '57 57', 'rt711 FU0F Capture Switch': '1 1'}
+            assert paths['InternalMic'] == {'rt714 ADC 22 Mux': 'DMIC3', 'rt714 ADC 23 Mux': 'DMIC4', 'rt714 FU02 Capture Volume': '47 47 47 47',
+                                            'rt714 FU02 Capture Switch': '1 1 1 1'}
         else:
             assert paths['Speaker'] == {f'rt1320-{n} OT23 {side} Switch': '1' for n in (1, 2) for side in 'LR'}
             assert paths['Mic'] == {'rt721 FU0F Capture Switch': '1 1', 'rt721 FU0F Capture Volume': '50 50'}
@@ -178,7 +214,8 @@ def main():
     failed = 0
     with tempfile.TemporaryDirectory() as work:
         tests = {title: (check, *card) for title, card in CARDS.items()}
-        tests |= {'the template is right for a card called PCH': (the_template,), 'the settings for single laptops': (single_laptops,)}
+        tests |= {'the template is right for a card called PCH': (the_template,), 'the settings for single laptops': (single_laptops,),
+                  'the switches of SoundWire chips': (soundwire,)}
         for number, (title, (test, *args)) in enumerate(tests.items()):
             try:
                 test(pathlib.Path(work) / str(number), *args)
