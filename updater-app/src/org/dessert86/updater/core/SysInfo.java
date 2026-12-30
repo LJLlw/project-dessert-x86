@@ -74,6 +74,29 @@ public final class SysInfo {
         return found.replace("(R)", "").replace("(TM)", "").replace("(tm)", "").replaceAll("\\s+", " ").trim();
     }
 
+    /**
+     * The graphics chip from OpenGL's renderer name: without the driver's words around it ("ANGLE (...)", "Mesa", the list of versions AMD's
+     * driver adds). null if there is none.
+     */
+    public static String gpuName(String renderer) {
+        if (renderer == null || renderer.trim().isEmpty()) return null;
+        String s = renderer.trim();
+        java.util.regex.Matcher v = java.util.regex.Pattern.compile("Vulkan [0-9.]+ \\((.+) \\(0x[0-9A-Fa-f]+\\)\\)").matcher(s);
+        if (v.find()) s = v.group(1);
+        else if (s.startsWith("ANGLE (")) {
+            String[] p = s.substring(7).split(", ");
+            if (p.length > 1) s = p[1];
+        }
+        s = s.replace("(R)", "").replace("(TM)", "").replaceAll("^Mesa ", "").replaceAll(" \\([^()]*,[^()]*\\)", "");
+        return s.replaceAll("\\s+", " ").trim();
+    }
+
+    /** The first line of a small file's text. */
+    public static String firstLine(String s) {
+        int nl = s.indexOf('\n');
+        return (nl >= 0 ? s.substring(0, nl) : s).trim();
+    }
+
     /** Uptime as "3 d 4 h", "4 h 12 min" or "12 min". */
     public static String duration(long millis) {
         long min = Math.max(0, millis / 60000), h = min / 60, d = h / 24;
