@@ -1804,6 +1804,27 @@ dessert_apps_rc() {
   log "hook: bundled apps install service queued ($(ls "$G/apps"/*.apk 2>/dev/null | wc -l | tr -d ' ') apk)"
 }
 
+# PC Cast (pc-cast/, docs/superpowers/specs/2026-12-31-pc-cast-design.md): cast this screen to a phone and let the phone
+# drive it. When dessert/pc-cast.apk and dessert/pc-cast-uinput-helper are on the volume: at boot_completed, install the
+# unprivileged laptop app with pm and launch the root uinput helper it talks to (pccast_install.sh does both). Root init
+# service (explicit seclabel; init refuses a service without one), oneshot/disabled, started from the on
+# property:sys.boot_completed=1 block below. No "$" in these .rc lines (init reads it as a property).
+dessert_pccast_rc() {
+  DESSERT_PCCAST_RC=; DESSERT_PCCAST_START=
+  [ -f "$G/pccast_install.sh" ] || return 0
+  [ -s "$G/pc-cast.apk" ] && [ -s "$G/pc-cast-uinput-helper" ] || return 0
+  [ "${PC_CAST:-0}" = 1 ] || { log "hook: pccast: off (PC_CAST=0, beta)"; return 0; }
+  DESSERT_PCCAST_RC="service dessert_pccast_install /postinstall/busybox sh /postinstall/dessert/pccast_install.sh /postinstall/dessert $N
+    user root
+    group root
+    seclabel u:r:shell:s0
+    oneshot
+    disabled
+"
+  DESSERT_PCCAST_START="    start dessert_pccast_install"
+  log "hook: PC Cast install/helper service queued (pc-cast.apk)"
+}
+
 # --- gamebar service (tools/test_gamebar.sh) ---
 # Dessert Game Bar's helper (gamebar-app/, usb/gamebar_prep.sh): a process of the shell user that injects the game keys' touches
 # for the installed app (apps_install.sh installs it from apps/dessert-gamebar.apk). dessert_gamebar_prep (root, oneshot) copies
@@ -2293,6 +2314,7 @@ $(dessert_init_write_rc $1 /data/system/devices/idc/Vendor_$2_Product_$3.idc)
   dessert_gps_select
   dessert_ath11k_wifi_tuning
   dessert_apps_rc
+  dessert_pccast_rc
   dessert_gamebar_rc
   dessert_icons_rc
   FPRC=
@@ -2507,6 +2529,8 @@ $DESSERT_SYSUPDATE_RC
 
 $DESSERT_APPS_RC
 
+$DESSERT_PCCAST_RC
+
 $DESSERT_GAMEBAR_RC
 $DESSERT_ICONS_RC
 
@@ -2583,6 +2607,7 @@ $DESSERT_TABLET_MODE_START
 $DESSERT_PCTOOL_START
 $DESSERT_SYSUPDATE_START
 $DESSERT_APPS_START
+$DESSERT_PCCAST_START
 $DESSERT_GAMEBAR_START
 $DESSERT_ICONS_START
     start dessert_gservices_ota
