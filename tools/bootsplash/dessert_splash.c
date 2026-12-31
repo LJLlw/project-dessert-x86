@@ -1,5 +1,5 @@
-/* dessert-splash: the full-screen "Installing update" screen of stage0, when Toolbox > Settings > Display >
- * "Legacy boot screen" is off (LEGACY_BOOT_SCREEN=0 in dessert.cfg). usb/sysupdate.sh starts it while it installs, undoes or
+/* dessert-splash: the full-screen "Installing update" screen of stage0, unless Toolbox > Settings > Display >
+ * "Start screen" is on Text (LEGACY_BOOT_SCREEN=1 in dessert.cfg). usb/sysupdate.sh starts it while it installs, undoes or
  * refuses an update and tells it what to show through a small status file; it draws on the framebuffer simpledrm gives stage0
  * (/dev/fb0) and puts the console in graphics mode meanwhile. Look: the layout of docs/bootscreen-preview.html in the colours of
  * the Toolbox's icon, with its desserts behind (owner, 2026-12-31). Built static by tools/build_splash.sh into usb/installer/bin/dessert-splash; tested by
@@ -7,12 +7,19 @@
  *
  *   dessert-splash version                                  the sha256 of the sources it was built from
  *   dessert-splash run STATUS                               draw until SIGTERM/SIGINT (SPLASH_FB, SPLASH_TTY override the devices)
+ *   dessert-splash start                                    the start screen, until Android draws (SPLASH_VCS too)
  *   dessert-splash render STATUS OUT.ppm WIDTH HEIGHT SECS  one frame, SECS after start, as a PPM (tests and previews)
  *
  * STATUS: key=value lines, rewritten whole (written to STATUS.part and renamed), read again when it changes:
  *   mode=progress|done|error   title=  text=  footer=  from=N  to=N   (percent: the bar creeps from `from` towards `to`, never
  *   past it, while a step runs; from=to=N is an exact value). done fills the bar, then shows a check and title/text; error
- *   shows a mark and title/text at once. Anything it cannot use is ignored: a broken status file never stops an update. */
+ *   shows a mark and title/text at once; mode=start is the start screen (render only). Anything it cannot use is ignored: a broken status file never stops an update.
+ *
+ * start: the icon and a moving line from usb/early_patch.sh on, while the drivers load and Android starts. It outlives stage0
+ * (switch_root moves /dev, so it keeps that folder open) and changes to the new framebuffer when a graphics driver replaces
+ * simpledrm. It ends by itself: when another program has the display (Android's SurfaceFlinger; FBIOPAN_DISPLAY says EBUSY), a few
+ * seconds later so the last picture stays until Android's first; at once when anybody writes on the text console (stage0's failure
+ * screen, a shell), which is then shown; and after two minutes in any case. */
 #define _GNU_SOURCE
 #include <errno.h>
 #include <fcntl.h>
@@ -363,6 +370,27 @@ static int wrap(char lines[3][200], int f, const char *t, float maxw) {
     return n;
 }
 
+/* the start screen: the icon, breathing, and a line that comes and goes; it does not know how long the start takes */
+static void view_start(float now) {
+    GA = 1;
+    int cx = W / 2, cy = H / 2, w = L(180), h = L(4) < 2 ? 2 : L(4);
+    float pulse = (1 - cosf(now / 4.5f * 2 * (float)M_PI)) / 2;
+    glow(cx, cy - L(24), 36 * S, mix(C_ACC, C_AMBER, pulse), .16f + .10f * pulse);
+    draw_img(&SC->logo, cx - SC->logo.w / 2, cy - L(24) - SC->logo.h / 2, 1);
+    float x0 = cx - w / 2.f, y0 = cy + L(66), r = h / 2.f, lcy = y0 + r;
+    float p = fmodf(now, 1.8f) / 1.8f;
+    p = p < .5f ? 2 * p * p : 1 - 2 * (1 - p) * (1 - p);
+    float sw = .42f * w, sx = x0 - sw + (w + sw) * p;
+    for (int y = (int)y0 - 1; y <= (int)(y0 + h) + 1; y++)
+        for (int x = (int)x0 - 1; x <= (int)(x0 + w) + 1; x++) {
+            float ct = clampf(.5f - capsule_d(x + .5f, y + .5f, x0, x0 + w, lcy, r), 0, 1);
+            if (ct <= 0) continue;
+            put(x, y, C_WHITE, ct * .08f);
+            float cs = clampf(.5f - capsule_d(x + .5f, y + .5f, sx, sx + sw, lcy, r), 0, 1);
+            if (cs > 0) put(x, y, mix(C_ACC, C_AMBER, clampf((x + .5f - sx) / sw, 0, 1)), ct * cs);
+        }
+}
+
 static void view_result(float alpha) {
     GA = alpha;
     int err = !strcmp(st.mode, "error");
@@ -384,13 +412,14 @@ static void view_result(float alpha) {
 
 /* draw the frame into cv; returns the rows it touched */
 static void frame(float now, int *ry0, int *ry1) {
-    int y0 = H / 2 - L(260), y1 = H / 2 + L(260);
+    int start = !strcmp(st.mode, "start"), half = start ? L(140) : L(260), y0 = H / 2 - half, y1 = H / 2 + half;
     if (y0 < 0) y0 = 0;
     if (y1 > H) y1 = H;
     memcpy(cv + (size_t)y0 * W, bg + (size_t)y0 * W, (size_t)(y1 - y0) * W * 4);
     float v = t_done < 0 || now < t_done ? 0 : clampf((now - t_done) / .7f, 0, 1);
-    if (v < 1) view_progress(now, 1 - v);
-    if (v > 0) view_result(v);
+    if (start) view_start(now);
+    if (!start && v < 1) view_progress(now, 1 - v);
+    if (!start && v > 0) view_result(v);
     GA = 1;
     *ry0 = y0;
     *ry1 = y1;
@@ -408,6 +437,8 @@ static void pick_scale(void) {
 static int canvas(int w, int h) {
     W = w;
     H = h;
+    free(bg);
+    free(cv);
     bg = malloc((size_t)W * H * 4);
     cv = malloc((size_t)W * H * 4);
     if (!bg || !cv) return -1;
@@ -442,25 +473,65 @@ static int cmd_render(const char *status, const char *out, int w, int h, float s
     return fclose(f) ? 1 : 0;
 }
 
-static int cmd_run(const char *status) {
-    const char *fbp = getenv("SPLASH_FB") ? getenv("SPLASH_FB") : "/dev/fb0";
-    const char *ttyp = getenv("SPLASH_TTY") ? getenv("SPLASH_TTY") : "/dev/tty1";
-    int fb = open(fbp, O_RDWR);
-    if (fb < 0) { fprintf(stderr, "dessert-splash: %s: %s\n", fbp, strerror(errno)); return 1; }
-    struct fb_var_screeninfo vi;
-    struct fb_fix_screeninfo fi;
-    if (ioctl(fb, FBIOGET_VSCREENINFO, &vi) || ioctl(fb, FBIOGET_FSCREENINFO, &fi)) { fprintf(stderr, "dessert-splash: not a framebuffer\n"); return 1; }
-    if (vi.bits_per_pixel != 32) { fprintf(stderr, "dessert-splash: %u bits per pixel, only 32 is drawn\n", vi.bits_per_pixel); return 1; }
-    uint8_t *mem = mmap(NULL, fi.smem_len, PROT_READ | PROT_WRITE, MAP_SHARED, fb, 0);
-    if (mem == MAP_FAILED) { fprintf(stderr, "dessert-splash: mmap: %s\n", strerror(errno)); return 1; }
-    if (canvas((int)vi.xres, (int)vi.yres)) return 1;
-    int swap = vi.red.offset == 0;   /* XBGR */
-    int tty = open(ttyp, O_RDWR);
-    if (tty >= 0) ioctl(tty, KDSETMODE, KD_GRAPHICS);
+/* ------------------------------------------------------------------------------------------------ the screen */
+static struct { int fd, swap; uint8_t *mem; size_t len; struct fb_var_screeninfo vi; struct fb_fix_screeninfo fi; } fb = {.fd = -1};
+
+static const char *fb_open(int dir, const char *path) {   /* NULL, or what is wrong */
+    static char why[120];
+    if ((fb.fd = openat(dir, path, O_RDWR | O_CLOEXEC)) < 0) { snprintf(why, sizeof why, "%s: %s", path, strerror(errno)); return why; }
+    const char *bad = NULL;
+    if (ioctl(fb.fd, FBIOGET_VSCREENINFO, &fb.vi) || ioctl(fb.fd, FBIOGET_FSCREENINFO, &fb.fi)) bad = "not a framebuffer";
+    else if (fb.vi.bits_per_pixel != 32) { snprintf(why, sizeof why, "%u bits per pixel, only 32 is drawn", fb.vi.bits_per_pixel); bad = why; }
+    else {
+        fb.len = fb.fi.smem_len;
+        fb.mem = mmap(NULL, fb.len, PROT_READ | PROT_WRITE, MAP_SHARED, fb.fd, 0);
+        if (fb.mem == MAP_FAILED) { fb.mem = NULL; snprintf(why, sizeof why, "mmap: %s", strerror(errno)); bad = why; }
+        else if (canvas((int)fb.vi.xres, (int)fb.vi.yres)) { munmap(fb.mem, fb.len); fb.mem = NULL; bad = "no memory"; }
+    }
+    if (bad) { close(fb.fd); fb.fd = -1; return bad; }
+    fb.swap = fb.vi.red.offset == 0;   /* XBGR */
+    fprintf(stderr, "dessert-splash: %dx%d, scale %.1f\n", W, H, S);
+    return NULL;
+}
+
+static void fb_close(void) {
+    if (fb.mem) munmap(fb.mem, fb.len);
+    if (fb.fd >= 0) close(fb.fd);
+    fb.mem = NULL;
+    fb.fd = -1;
+}
+
+static uint8_t *fb_row(int y) { return fb.mem + (size_t)(y + fb.vi.yoffset) * fb.fi.line_length + fb.vi.xoffset * 4; }
+
+static void blit(int a, int b, float light) {   /* rows a..b, light 0..1 */
+    unsigned k = (unsigned)(light * 256);
+    for (int y = a; y < b; y++) {
+        uint32_t *dst = (uint32_t *)fb_row(y), *src = cv + (size_t)y * W;
+        if (!fb.swap && k >= 256) { memcpy(dst, src, (size_t)W * 4); continue; }
+        for (int x = 0; x < W; x++) {
+            uint32_t p = src[x], R = (p >> 16 & 255) * k >> 8, G = (p >> 8 & 255) * k >> 8, B = (p & 255) * k >> 8;
+            dst[x] = fb.swap ? B << 16 | G << 8 | R : R << 16 | G << 8 | B;
+        }
+    }
+}
+
+static void fb_black(void) { for (int y = 0; y < H; y++) memset(fb_row(y), 0, (size_t)W * 4); }
+
+static void signals(void) {
     signal(SIGTERM, on_sig);
     signal(SIGINT, on_sig);
     signal(SIGHUP, on_sig);
-    fprintf(stderr, "dessert-splash: %dx%d, scale %.1f\n", W, H, S);
+}
+
+static void nap(int ms) { struct timespec ts = {0, ms * 1000000L}; nanosleep(&ts, NULL); }
+static const char *env(const char *name, const char *other) { const char *v = getenv(name); return v ? v : other; }
+
+static int cmd_run(const char *status) {
+    const char *bad = fb_open(AT_FDCWD, env("SPLASH_FB", "/dev/fb0"));
+    if (bad) { fprintf(stderr, "dessert-splash: %s\n", bad); return 1; }
+    int tty = open(env("SPLASH_TTY", "/dev/tty1"), O_RDWR);
+    if (tty >= 0) ioctl(tty, KDSETMODE, KD_GRAPHICS);
+    signals();
     struct stat last = {0};
     float t0 = mono(), prev = 0;
     int full = 1;
@@ -477,23 +548,69 @@ static int cmd_run(const char *status) {
         int a, b;
         frame(now, &a, &b);
         if (full) { a = 0; b = H; full = 0; }
-        for (int y = a; y < b; y++) {
-            uint32_t *dst = (uint32_t *)(mem + (size_t)(y + vi.yoffset) * fi.line_length) + vi.xoffset, *src = cv + (size_t)y * W;
-            if (!swap) memcpy(dst, src, (size_t)W * 4);
-            else for (int x = 0; x < W; x++) { uint32_t p = src[x]; dst[x] = (p & 0xff00) | (p >> 16 & 255) | (p & 255) << 16; }
-        }
-        struct timespec ts = {0, 33 * 1000 * 1000};
-        nanosleep(&ts, NULL);
+        blit(a, b, 1);
+        nap(33);
     }
-    for (int y = 0; y < H; y++) memset(mem + (size_t)(y + vi.yoffset) * fi.line_length + vi.xoffset * 4, 0, (size_t)W * 4);
+    fb_black();
     if (tty >= 0) ioctl(tty, KDSETMODE, KD_TEXT);
+    return 0;
+}
+
+static int console_text(int vcs) {   /* is there anything on the text console? */
+    char c[4096];
+    off_t at = 0;
+    ssize_t n;
+    while (vcs >= 0 && (n = pread(vcs, c, sizeof c, at)) > 0) {
+        for (ssize_t i = 0; i < n; i++) if (c[i] != ' ' && c[i]) return 1;
+        at += n;
+    }
+    return 0;
+}
+
+static int cmd_start(void) {
+    const float LONGEST = 120, STAY = 5, FADE = .5f;
+    int dev = open("/dev", O_RDONLY | O_DIRECTORY | O_CLOEXEC);   /* stays this folder when stage0 moves it under Android */
+    const char *path = env("SPLASH_FB", "fb0"), *why = "two minutes are over";
+    const char *bad = fb_open(dev, path);
+    if (bad) { fprintf(stderr, "dessert-splash: start: %s\n", bad); return 1; }
+    int tty = openat(dev, env("SPLASH_TTY", "tty1"), O_RDWR | O_CLOEXEC), vcs = openat(dev, env("SPLASH_VCS", "vcs1"), O_RDONLY | O_CLOEXEC);
+    if (console_text(vcs)) { fprintf(stderr, "dessert-splash: start: the console has text, not shown\n"); return 0; }
+    if (tty >= 0) ioctl(tty, KDSETMODE, KD_GRAPHICS);
+    signals();
+    snprintf(st.mode, sizeof st.mode, "start");
+    float t0 = mono(), looked = -1, all = -9, taken = -1, now;
+    while ((now = mono() - t0) < LONGEST) {
+        if (stop) { why = "asked to"; break; }
+        if (now - looked > .25f) {
+            looked = now;
+            if (console_text(vcs)) { why = "text on the console"; break; }
+            if (fb.fd >= 0 && ioctl(fb.fd, FBIOPAN_DISPLAY, &fb.vi)) {
+                if (errno == ENODEV) { fb_close(); fprintf(stderr, "dessert-splash: start: the framebuffer went away at %.1f s\n", now); }
+                else if (errno == EBUSY && taken < 0) { taken = now; fprintf(stderr, "dessert-splash: start: Android has the display at %.1f s\n", now); }
+            } else if (fb.fd >= 0) taken = -1;
+        }
+        if (taken >= 0 && now - taken > STAY) { why = "Android draws"; break; }
+        if (fb.fd < 0) {   /* between simpledrm and the real driver */
+            if (fb_open(dev, path)) { fb.fd = -1; nap(50); continue; }
+            all = -9;
+        }
+        int a, b;
+        frame(now, &a, &b);
+        if (now < FADE || now - all > 2) { if (now >= FADE) all = now; a = 0; b = H; }   /* all of it now and then: the new driver may clear it */
+        blit(a, b, clampf(now / FADE, 0, 1));
+        nap(40);
+    }
+    if (fb.fd >= 0 && taken < 0) fb_black();
+    if (tty >= 0) ioctl(tty, KDSETMODE, KD_TEXT);
+    fprintf(stderr, "dessert-splash: start: ended after %.1f s: %s\n", now, why);
     return 0;
 }
 
 int main(int argc, char **argv) {
     if (argc == 2 && !strcmp(argv[1], "version")) { puts(DESSERT_SRC_SHA); return 0; }
     if (argc == 3 && !strcmp(argv[1], "run")) return cmd_run(argv[2]);
+    if (argc == 2 && !strcmp(argv[1], "start")) return cmd_start();
     if (argc == 7 && !strcmp(argv[1], "render")) return cmd_render(argv[2], argv[3], atoi(argv[4]), atoi(argv[5]), strtof(argv[6], 0));
-    fprintf(stderr, "usage: dessert-splash version | run STATUS | render STATUS OUT.ppm WIDTH HEIGHT SECS\n");
+    fprintf(stderr, "usage: dessert-splash version | run STATUS | start | render STATUS OUT.ppm WIDTH HEIGHT SECS\n");
     return 2;
 }

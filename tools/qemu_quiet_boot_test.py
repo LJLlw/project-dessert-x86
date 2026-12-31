@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""qemu_quiet_boot_test.py: with "Legacy boot screen" off, is the screen black from the kernel's start to Android? (issue 168)
+"""qemu_quiet_boot_test.py: with "Start screen" not on Text, is the screen black from the kernel's start to Android? (issue 168)
 
     tools/qemu_quiet_boot_test.py --disk IMG [--kernel BOOTX64.EFI] [--init usb/stage0_init.sh] [--append '...'] [--secs 25] [--crash] [--out DIR]
 

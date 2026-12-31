@@ -166,7 +166,7 @@ check "rollback restores the old set exactly" "[ \"\$(snap)\" = \"\$S1\" ]"
 check "rollback leaves a reason in update.rejected" "grep -rq 'rolled back' '$G/update.rejected'"
 check "SYSUPDATE_ATTEMPTS=1 rolls back after one failed boot" "install_set '$B1' && echo SYSUPDATE_ATTEMPTS=1 >> '$G/dessert.cfg' && inbox '$B2' && boot >/dev/null && [ \$(boot) = 0 ] && [ ! -f '$G/update/state' ] && cmp -s '$B1/files/hook.sh' '$G/hook.sh'"
 
-# --- "Legacy boot screen" off (LEGACY_BOOT_SCREEN=0): the progress screen (installer/bin/dessert-splash, faked here) gets each step
+# --- "Start screen" not on Text (LEGACY_BOOT_SCREEN=0): the progress screen (installer/bin/dessert-splash, faked here) gets each step
 printf '#!/bin/sh\necho "run $$ $*" >> "%s"\nexec sleep 600\n' "$T/splash.rec" > "$T/fakesplash"
 export SYSUPDATE_SPLASH_BIN="$T/fakesplash" SYSUPDATE_SPLASH_RECORD="$T/splash.st"
 splash_reset() { rm -f "$T/splash.rec" "$T/splash.st"; }

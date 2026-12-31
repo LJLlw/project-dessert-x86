@@ -73,7 +73,7 @@ su_cleanup_tmp() { [ -n "${W:-}" ] && rm -rf "$W"; W=; }
 trap 'su_splash_stop; su_cleanup_tmp' EXIT
 
 # ---------------------------------------------------------------------------------------------------------------- boot screen
-# "Legacy boot screen" off (the default; LEGACY_BOOT_SCREEN=1 in dessert.cfg turns it on, Toolbox > Settings > Display): stage0 shows no text,
+# "Start screen" Dessert (the default) or black (not LEGACY_BOOT_SCREEN=1, text; Toolbox > Settings > Display): stage0 shows no text,
 # and while this installs, undoes or refuses an update installer/bin/dessert-splash (tools/bootsplash) draws a progress screen in
 # place of su_tty's lines. The splash only reads a status file: if it is missing or fails, the screen stays black and the update
 # goes on exactly as before. Its own output: logs/boot-N/splash.txt. Tests: SYSUPDATE_SPLASH_BIN (a fake splash) and

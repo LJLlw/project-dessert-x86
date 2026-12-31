@@ -1,5 +1,5 @@
 #!/bin/sh
-# Build tools/bootsplash/dessert_splash.c (the update screen of stage0 when "Legacy boot screen" is off, LEGACY_BOOT_SCREEN=0) into
+# Build tools/bootsplash/dessert_splash.c (the update screen of stage0 when "Start screen" is not on Text, LEGACY_BOOT_SCREEN=0) into
 # usb/installer/bin/dessert-splash: static (stage0 runs it before Android), stamped with the sources' sha256 (tools/test_splash.sh
 # refuses a binary that does not match them). Needs libcairo2 and the DejaVu Sans font (tools/bootsplash/make_assets.py renders the
 # glyphs and pictures with them; nothing generated is committed).

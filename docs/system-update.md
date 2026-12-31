@@ -393,10 +393,10 @@ stage0's variables. Kernels built after 2026-11-20 also have a 4-line fallback i
 
 Any refusal leaves everything as it was and boots the current system.
 
-**What the screen shows.** With Toolbox > Settings > Display > **Legacy boot screen** on (`LEGACY_BOOT_SCREEN=1`) the engine prints its
-steps as text lines on the console. By default (since 2026-12-31) the switch is off, and `early_patch.sh`
+**What the screen shows.** With Toolbox > Settings > Display > **Start screen** on Text (`LEGACY_BOOT_SCREEN=1`) the engine prints its
+steps as text lines on the console. By default (since 2026-12-31) it is on Dessert (0; 2 is black), and `early_patch.sh`
 hides the console's cursor and text (it reads the setting from the file: the Toolbox writes it after the line that runs this script), so a
-start is black until Android's boot animation, apart from a small blinking cursor until the file is read, and while the engine installs, undoes or
+start has no text until Android's boot animation (with 0, `dessert-splash start` draws the Dessert start screen until then), apart from a small blinking cursor until the file is read, and while the engine installs, undoes or
 refuses an update it runs `installer/bin/dessert-splash` (source `tools/bootsplash/`, built by `tools/build_splash.sh`): a full-screen
 progress screen on the framebuffer simpledrm gives stage0 (the layout of
 `docs/bootscreen-preview.html` in the colours of the Toolbox's icon, with its desserts behind). The engine writes the step and a percentage to a status file in its temporary folder (checking 0-40 %,
