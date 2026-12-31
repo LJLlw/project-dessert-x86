@@ -279,7 +279,7 @@ done
 cp "$KERNEL" /tmp/kernel.efi || die "the stick's kernel cannot be read"
 KERNEL=/tmp/kernel.efi
 umount /mnt/stickefi
-FILES="super.img super.layout hook.sh stick_fat.sh optimize.sh aidiag.sh native_zygote.sh early_patch.sh sensor_vendor_overlay.sh sensor_trial_diag.sh lockscreen_diag.sh device_name.sh smartspace_rebind.sh tablet_mode.sh hwdetect.sh sensordiag.sh sleepdiag.sh mask_vendor_modules.sh apex_patch.sh crossystem bootdisk.img libkm_compat.so libnb.so berberis_vdso.so system_ext_manifest.xml soft_gk sysupdate.sh sysupdate.pub report.pub apps_install.sh phonehub_fix.sh phonehub-tool.jar ror_clear.sh display_refresh.sh wifi_resume.sh rotation_tile.sh oem_apps.sh appslab_gfx.sh libdessert_noccs.so system_flags.sh camera_debug.sh gfxdiag.sh dock_login.sh gamebar_prep.sh icons.sh icon-tool.jar selinux_enforce.sh selinux_enforce.cil"
+FILES="super.img super.layout hook.sh stick_fat.sh optimize.sh aidiag.sh native_zygote.sh early_patch.sh sensor_vendor_overlay.sh sensor_trial_diag.sh lockscreen_diag.sh device_name.sh smartspace_rebind.sh tablet_mode.sh hwdetect.sh sensordiag.sh sleepdiag.sh mask_vendor_modules.sh apex_patch.sh crossystem bootdisk.img libkm_compat.so libnb.so berberis_vdso.so system_ext_manifest.xml soft_gk sysupdate.sh sysupdate.pub report.pub apps_install.sh phonehub_fix.sh phonehub-tool.jar ror_clear.sh display_refresh.sh wifi_resume.sh rotation_tile.sh oem_apps.sh appslab_gfx.sh libdessert_noccs.so system_flags.sh camera_debug.sh gfxdiag.sh dock_login.sh gamebar_prep.sh icons.sh icon-tool.jar selinux_enforce.sh selinux_enforce.cil pccast_install.sh"
 [ -f "$G/dessert_fp" ] && FILES="$FILES dessert_fp"
 [ -f "$G/dessert_fp_syna" ] && FILES="$FILES dessert_fp_syna"
 [ -f "$G/dessert_fp_533c" ] && FILES="$FILES dessert_fp_533c"
@@ -289,8 +289,9 @@ FILES="super.img super.layout hook.sh stick_fat.sh optimize.sh aidiag.sh native_
 [ ! -f $G/dessert_thermal_hal ] || FILES="$FILES dessert_thermal_hal"
 # The Dessert Toolbox app (updater-app/, docs/system-update.md): optional, installed by hook.sh at boot when present.
 [ -f "$G/dessert86-updater.apk" ] && FILES="$FILES dessert86-updater.apk"
-# PC Cast (pc-cast/): the laptop app + its root uinput helper, installed/launched by hook.sh at boot when both are present.
-[ -f "$G/pc-cast.apk" ] && [ -f "$G/pc-cast-uinput-helper" ] && FILES="$FILES pc-cast.apk pc-cast-uinput-helper pccast_install.sh"
+# PC Cast (pc-cast/): the optional laptop app + its root uinput helper (the pccast_install.sh that installs them is always copied,
+# above, like the other boot scripts; it no-ops when these two payloads are absent).
+[ -f "$G/pc-cast.apk" ] && [ -f "$G/pc-cast-uinput-helper" ] && FILES="$FILES pc-cast.apk pc-cast-uinput-helper"
 # The tagged dessert.cfg the Updater app's boot options read (deploy_stick.sh / make_dessert86_image.sh put it on the stick; sets carry it).
 [ -f "$G/dessert.cfg.default" ] && FILES="$FILES dessert.cfg.default"
 # The /data checkpoint while an update is tried (hook.sh, DATA_CHECKPOINT; its tool is installer/bin/dessert-bowrestore).
