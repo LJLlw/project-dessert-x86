@@ -122,7 +122,7 @@ on others). Choose the USB stick (UEFI). The Project Dessert menu offers:
 >   Windows ask for it. You don't need to: the `Security Violation` screen at the first start is expected ([steps](docs/secure-boot.md)).
 > - **RAID/RST → AHCI:** if the firmware's disk mode is RAID or Intel RST, switching it to AHCI can stop Windows from starting.
 >   Look up "switch to AHCI without reinstalling Windows" first (Dell: *SATA/NVMe Operation*).
-> - **Full clean install** (choice 2 in the installer) erases the **whole** internal disk. It only goes ahead after you type the
+> - **Full clean install** (choice 2 in the installer) erases the **whole** internal disk. It only goes ahead after you type `yes` or the
 >   disk's serial number.
 
 ### Updating
