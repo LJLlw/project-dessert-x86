@@ -48,6 +48,7 @@ What works for users is in the README's [table](../README.md#-what-works). This 
 | Night Light | Tinted while drawing, as the kernel ignores the display's own way. `NIGHTLIGHT_FIX`, after [gbos86-nightlight-fix](https://github.com/VigneshVijayK/gbos86-nightlight-fix) |
 | Sound | Intel HDA and SOF/SoundWire, AMD ACP. `hook.sh` writes Google's sound configuration for the card that is there |
 | Wi-Fi, Bluetooth | Linux drivers and firmware: Intel, Realtek, MediaTek, Qualcomm, Broadcom, Marvell |
+| Slow Wi-Fi with Intel cards | `wifi_resume.sh` reconnects: Wi-Fi 7 after each sleep, older ones only when the link stays slow. `WIFI_RESUME`, log `wifi-resume.txt` |
 | Cameras | USB webcams as they are. Latitude 7320: Intel's camera program with the tuning from its Windows drivers (`tools/ipu6hal/`, not shared). Others with an IPU6: Intel's public camera pack for the sensors in `SUPPORTED` of `usb/installer/bin/ipu6-intel-camera.sh` (OV02C10, OV5675), `camera.txt` in the logs names the rest |
 | Motion sensors | `sensors/`; rotation follows them on convertibles and tablets |
 | Fingerprint | `fingerprint/`: Goodix, Synaptics/Validity, FocalTech, ChromeOS readers, and Broadcom ControlVault 3 (`0a5c:5843`, works on one Latitude 5420). `FINGERPRINT=0` switches it off |

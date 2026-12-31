@@ -2795,7 +2795,7 @@ service dessert_refresh /system/bin/sh -c "[ '$PEAK_REFRESH' = 0 ] && exit 0; sh
     oneshot
     disabled
 
-# Wi-Fi slow after sleep with Intel's Wi-Fi 7 driver: reconnect once after a resume (usb/wifi_resume.sh, logs/boot-N/wifi-resume.txt).
+# Slow Wi-Fi with Intel cards: reconnect after a sleep, or when the link stays slow (usb/wifi_resume.sh, logs/boot-N/wifi-resume.txt).
 service dessert_wifi_resume /system/bin/sh /postinstall/dessert/wifi_resume.sh /postinstall/dessert/logs/boot-$N/wifi-resume.txt ${WIFI_RESUME:-auto}
     user root
     group root net_admin
