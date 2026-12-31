@@ -83,7 +83,10 @@ public class CfgOptionsTest {
         check("check refuses 2 for a switch", CfgOptions.check(c, "2") != null);
 
         CfgOptions.Parsed r = CfgOptions.parse(read(a[1]));
-        check("usb/dessert.cfg: 61 options, none skipped", r.options.size() == 61 && r.skipped.isEmpty());
+        check("usb/dessert.cfg: 62 options, none skipped", r.options.size() == 62 && r.skipped.isEmpty());
+        CfgOptions.Option corners = find(r, "ROUND_MAXIMIZED");
+        check("maximized corners available on all devices", CfgOptions.shown(corners, "Nocturne")
+                && CfgOptions.shown(corners, "Other") && CfgOptions.shown(corners, ""));
         StringBuilder dev = new StringBuilder();
         for (CfgOptions.Option o : r.options) if (CfgOptions.isDevelopment(o)) dev.append(o.key).append(' ');
         check("usb/dessert.cfg: for development: " + dev, dev.toString().split(" ").length == 14 && !CfgOptions.isDevelopment(find(r, "DENSITY"))
