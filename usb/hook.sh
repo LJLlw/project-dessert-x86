@@ -1349,11 +1349,28 @@ dessert_charge_limit() { # $1 = CHARGE_LIMIT, $2 = power_supply dir (tests), $3 
   ) &
 }
 # --- end charge limit ---
+
+# COLOR_DEPTH=8 or 10: no screen gets more bits per colour. The kernel's switch for it (kernel/small_changes.py, color_depth) works at the next
+# mode change, and Android's first one comes after this. BPC_PARAM is for tests.
+dessert_color_depth() {
+  _cd=${BPC_PARAM:-/sys/module/drm/parameters/dessert_max_bpc}
+  case "${COLOR_DEPTH:-auto}" in
+    auto) return 0 ;;
+    8|10) ;;
+    *) log "hook: colour depth: COLOR_DEPTH=$COLOR_DEPTH is not auto, 8 or 10"; return 0 ;;
+  esac
+  if [ -e "$_cd" ] && echo "$COLOR_DEPTH" 2>/dev/null > "$_cd"; then
+    log "hook: colour depth: at most $COLOR_DEPTH bits per colour on every screen"
+  else
+    log "hook: colour depth: this kernel has no switch for it"
+  fi
+}
 dessert_charge_limit "${CHARGE_LIMIT:-}"
 
 dessert_configure_boot_debug
 dessert_configure_appcast_debug
 dessert_configure_dock_login
+dessert_color_depth
 dessert_ntfs ${NEWROOT:-/new}/system/bin/vold
 dessert_hwc ${NEWROOT:-/new}/vendor/bin/hw/android.hardware.composer.hwc3-service.drm
 dessert_login_on_monitor ${NEWROOT:-/new}/system_ext/priv-app/SystemUITitan/SystemUITitan.apk
@@ -1896,6 +1913,11 @@ dessert_touchpad_lines() {
       printf 'gestureProp.%s\n' 'Compute_Surface_Area_from_Pressure = 0' 'Max_Finger_Stationary_Speed = 50.0' \
         'Pressure_Calibration_Offset = 0.0' 'Pressure_Calibration_Slope = 3.1416' 'Tap_Minimum_Pressure = 10.0' 'Palm_Pressure = 20000.0' \
         'Max_Allowed_Pressure_Change_Per_Sec = 1000000.0' 'Max_Hysteresis_Pressure_Per_Sec = 1000000.0' ;;
+    0002:000e)
+      # Elantech touchpads on the old PS/2 connection (ThinkPad T14s Gen 1 AMD and others). They report little pressure: Linux counts a touch
+      # from 10, Android a tap only from 25. And they measure a finger in steps of about 4.3 mm: four are normal, but five already were a
+      # palm (limit 21.2 mm). The TrackPoint of such a laptop has the same numbers and takes no notice. Values found by CapivaOS (issue 748).
+      printf 'gestureProp.%s\n' 'Tap_Minimum_Pressure = 10.0' 'Palm_Width = 29.0' ;;
   esac
 }
 
@@ -2150,12 +2172,20 @@ $(dessert_init_write_rc $1 /data/system/devices/idc/Vendor_$2_Product_$3.idc)
   fi
   for _tp in $(dessert_touchpads); do
     _tpl=$(dessert_touchpad_lines $_tp)
-    [ -n "$_tpl" ] || continue
+    if [ -z "$_tpl" ]; then
+      # the file of an earlier start stays in /data and would go on working with the switch off
+      IDCRC="$IDCRC
+    rm /data/system/devices/idc/Vendor_${_tp%:*}_Product_${_tp#*:}.idc"
+      log "hook: input device $_tp: Android's own touchpad settings"; continue
+    fi
     printf '%s\n' 'touch.deviceType = touchPad' 'device.internal = 1' "$_tpl" > $L/touchpad-${_tp%:*}-${_tp#*:}.idc
     dessert_idc $L/touchpad-${_tp%:*}-${_tp#*:}.idc ${_tp%:*} ${_tp#*:} "touchpad, $(printf '%s\n' "$_tpl" | wc -l) settings"
   done
   if [ "${TOUCHPAD_FLICK:-1}" != 0 ]; then
     [ ! -f $G/surface/Vendor_045e_Product_0c9f.idc ] || dessert_idc $G/surface/Vendor_045e_Product_0c9f.idc 045e 0c9f "Surface touchpad"
+  elif [ -f $G/surface/Vendor_045e_Product_0c9f.idc ]; then
+    IDCRC="$IDCRC
+    rm /data/system/devices/idc/Vendor_045e_Product_0c9f.idc"
   fi
   [ -z "$IDCRC" ] || IDCRC="    mkdir /data/system 0775 system system
     mkdir /data/system/devices 0775 system system
