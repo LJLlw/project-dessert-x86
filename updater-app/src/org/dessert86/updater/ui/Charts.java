@@ -77,7 +77,7 @@ public final class Charts {
                 p.setStrokeCap(Paint.Cap.ROUND);
             }
             track.setColor(container);
-            big.setColor(M3Theme.onSurface(c));
+            big.setColor(accent);
             big.setTextAlign(Paint.Align.CENTER);
             big.setTypeface(Typeface.create(Typeface.DEFAULT, 500, false));
             big.setTextSize(sp(c, 24));
@@ -87,6 +87,8 @@ public final class Charts {
             small.setLetterSpacing(0.4f / 12);
             setLayoutParams(new LinearLayout.LayoutParams(M3.dp(c, 112), M3.dp(c, 112)));
         }
+
+        public void setLabel(String s) { if (!s.equals(label)) { label = s; invalidate(); } }
 
         @Override
         protected void onDraw(Canvas cv) {
@@ -167,10 +169,12 @@ public final class Charts {
                 end = new Paint(Paint.ANTI_ALIAS_FLAG), grid = new Paint();
         private final Path p = new Path(), area = new Path();
         private final int accent;
+        private final boolean lines;
         private float[] v = new float[0];
 
         public Line(Context c, int accent, int heightDp) {
             super(c);
+            lines = heightDp >= 40;
             this.accent = accent;
             line.setStyle(Paint.Style.STROKE);
             line.setStrokeWidth(M3.dp(c, 2));
@@ -194,7 +198,7 @@ public final class Charts {
         @Override
         protected void onDraw(Canvas cv) {
             float in = M3.dp(getContext(), 4), w = getWidth() - 2 * in, h = getHeight() - 2 * in;
-            for (int i = 0; i <= 2; i++) cv.drawLine(in, in + h * i / 2f, in + w, in + h * i / 2f, grid);
+            if (lines) for (int i = 0; i <= 2; i++) cv.drawLine(in, in + h * i / 2f, in + w, in + h * i / 2f, grid);
             p.reset();
             float x0 = 0, px = 0, py = 0;
             boolean on = false;
@@ -347,6 +351,45 @@ public final class Charts {
                 py = y;
             }
             cv.drawPath(p, line);
+        }
+    }
+
+    /** The picture of the battery at the end of its panel: rings, and a battery that is as full as the real one. */
+    public static final class Battery extends View {
+        private final Paint ring = new Paint(Paint.ANTI_ALIAS_FLAG), edge = new Paint(Paint.ANTI_ALIAS_FLAG), fill = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final RectF r = new RectF();
+        private final int accent;
+        private float f;
+
+        public Battery(Context c, int accent) {
+            super(c);
+            this.accent = accent;
+            ring.setStyle(Paint.Style.STROKE);
+            ring.setStrokeWidth(M3.dp(c, 2));
+            edge.setStyle(Paint.Style.STROKE);
+            edge.setStrokeWidth(M3.dp(c, 3));
+            setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
+        }
+
+        public void set(float share) { if (share != f) { f = share; invalidate(); } }
+
+        @Override
+        protected void onDraw(Canvas cv) {
+            int col = f <= 0.15f ? M3Theme.error(getContext()) : accent;
+            float d = M3.dp(getContext(), 1), cx = getWidth() / 2f, cy = getHeight() / 2f, w = 27 * d, h = 15 * d;
+            for (int i = 0; i < 3; i++) {
+                ring.setColor(M3.alpha(col, 0.34f - 0.1f * i));
+                cv.drawCircle(cx, cy, (35 + 8 * i) * d, ring);
+            }
+            edge.setColor(col);
+            fill.setColor(col);
+            r.set(cx - w, cy - h, cx + w, cy + h);
+            cv.drawRoundRect(r, 6 * d, 6 * d, edge);
+            r.set(cx + w + 3 * d, cy - 5 * d, cx + w + 6 * d, cy + 5 * d);
+            cv.drawRoundRect(r, 1.5f * d, 1.5f * d, fill);
+            float full = 2 * w - 8 * d;
+            r.set(cx - w + 4 * d, cy - h + 4 * d, cx - w + 4 * d + Math.max(3 * d, full * f), cy + h - 4 * d);
+            cv.drawRoundRect(r, 3 * d, 3 * d, fill);
         }
     }
 

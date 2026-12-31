@@ -48,17 +48,20 @@ final class Dashboard {
     private final Activity a;
     final LinearLayout view;
     private final SoundCard sound;
+    private final DiskCard disk;
     private final LinearLayout iconSlot;
     private IconPacks icons;
 
-    private TextView battery, network, uptime, pcGpu, pcMemory, pcBattery, cpuNow, cpuClock, cpuNone, ramSummary, swapText, dataText, sysText;
-    private View pcBatteryRow, pcGpuRow;
+    private TextView battery, network, uptime, pcGpu, pcMemory, pcBattery, cpuNow, cpuClock, cpuNone, ramSummary, swapText;
+    private TextView pcBatteryMore, secureBoot, turbo, bluetooth;
+    private View batteryPanel;
+    private Charts.Battery batteryArt;
     private LinearLayout cpuBox, swapBox;
     private Charts.Line cpuLine, ramLine;
     private Charts.Cores coreBars;
     private Charts.Ring ramRing;
     private Charts.Legend ramUsed, ramFree, ramTotal;
-    private Charts.Bar swapBar, dataBar, sysBar;
+    private Charts.Bar swapBar;
 
     // the processor is read on its own thread: a clock can take a moment to answer
     private final ExecutorService reader = Executors.newSingleThreadExecutor();
@@ -89,14 +92,15 @@ final class Dashboard {
         sound = new SoundCard(a, product);
         iconSlot = new LinearLayout(a);
         iconSlot.setOrientation(LinearLayout.VERTICAL);
-        View pc = pcCard(product), disk = diskCard(), ram = ramCard(), cpu = cpuCard();
+        disk = new DiskCard(a);
+        View pc = pcCard(product), ram = ramCard(), cpu = cpuCard();
         int n = M3.columns(a);
-        if (n == 1) view.addView(column(pc, cpu, disk, sound.card, ram, iconSlot));
-        else if (n == 2) view.addView(sideBySide(column(pc, disk, ram), column(cpu, sound.card, iconSlot)));
-        else view.addView(sideBySide(column(pc, disk), column(cpu, ram), column(sound.card, iconSlot)));
+        if (n == 1) view.addView(column(pc, cpu, disk.card, sound.card, ram, iconSlot));
+        else if (n == 2) view.addView(sideBySide(column(pc, disk.card, ram), column(cpu, sound.card, iconSlot)));
+        else view.addView(sideBySide(column(pc, disk.card), column(cpu, ram), column(sound.card, iconSlot)));
         new Thread(() -> {
             final String gpu = SysInfo.gpuName(renderer());
-            a.runOnUiThread(() -> { if (gpu != null) { pcGpu.setText(gpu); pcGpuRow.setVisibility(View.VISIBLE); } });
+            a.runOnUiThread(() -> { pcGpu.setText(gpu != null ? gpu : "Unknown"); });
         }, "gpu-name").start();
     }
 
@@ -108,6 +112,7 @@ final class Dashboard {
 
     /** The icon card again when Settings showed one of its own meanwhile (or the first time). */
     void resume() {
+        showFeatures();
         if (icons != null && IconPacks.isShown(icons)) return;
         icons = IconPacks.dashboard(a);
         iconSlot.removeAllViews();
@@ -115,7 +120,7 @@ final class Dashboard {
     }
 
     void close() {
-        reader.execute(() -> { try { if (stat != null) stat.close(); } catch (Exception e) { /* closed is closed */ } });
+        reader.execute(() -> { try { if (stat != null) stat.close(); } catch (Exception e) { /* closed is closed */ } disk.close(); });
         reader.shutdown();
     }
 
@@ -143,31 +148,91 @@ final class Dashboard {
 
     // ---------------------------------------------------------------- the cards
     private View pcCard(String product) {
-        LinearLayout card = M3.card(a, M3Theme.BLUE, R.drawable.ic_laptop, "This PC", model(product));
-        TextView cpuRow = row(card, "Processor");
-        pcGpu = row(card, "Graphics");
-        pcGpuRow = (View) pcGpu.getParent();
-        pcGpuRow.setVisibility(View.GONE);
-        pcMemory = row(card, "Memory");
-        TextView display = row(card, "Display");
-        pcBattery = row(card, "Battery");
-        pcBatteryRow = (View) pcBattery.getParent();
-        pcBatteryRow.setVisibility(View.GONE);
-        TextView version = row(card, "Android"), kernel = row(card, "Kernel");
-
-        String cpu = SysInfo.cpuName(readText("/proc/cpuinfo"));
+        LinearLayout card = M3.card(a, M3Theme.BLUE, R.drawable.ic_laptop, "PC information", "Device specifications");
+        TextView[] v = pair(card, "Laptop", "System");
+        v[0].setText(model(product));
+        v[1].setText("Android " + android.os.Build.VERSION.RELEASE);
+        card.addView(batteryPanel());
+        v = pair(card, "Graphics", "Memory");
+        pcGpu = v[0];
+        pcMemory = v[1];
+        v = pair(card, "Processor", "BIOS");
+        String cpu = SysInfo.cpuName(readText("/proc/cpuinfo")), bios = SysInfo.firstLine(readText("/sys/class/dmi/id/bios_version")), k = System.getProperty("os.version", "");
         long max = Math.max(0, CpuStats.number(new File(CPU, "cpu0/cpufreq/cpuinfo_max_freq")));
-        cpuRow.setText((cpu != null ? cpu : "Unknown") + "\n" + Runtime.getRuntime().availableProcessors() + " threads" + (max > 0 ? ", up to " + SysInfo.clock(max) : ""));
-        version.setText(android.os.Build.VERSION.RELEASE + " (API " + android.os.Build.VERSION.SDK_INT + ")");
-        String k = System.getProperty("os.version", "");
-        kernel.setText(k.isEmpty() ? "Unknown" : k);
+        v[0].setText((cpu != null ? cpu : "Unknown") + ", " + Runtime.getRuntime().availableProcessors() + " threads" + (max > 0 ? ", up to " + SysInfo.clock(max) : ""));
+        v[1].setText(bios.isEmpty() ? "Unknown" : bios);
+        v = pair(card, "Display", "Kernel");
         android.view.Display d = a.getDisplay();
         if (d != null) {
             android.view.Display.Mode m = d.getMode();
-            display.setText(m.getPhysicalWidth() + " × " + m.getPhysicalHeight() + ", " + Math.round(m.getRefreshRate()) + " Hz, "
-                    + a.getResources().getDisplayMetrics().densityDpi + " dpi");
+            v[0].setText(m.getPhysicalWidth() + " × " + m.getPhysicalHeight() + ", " + Math.round(m.getRefreshRate()) + " Hz");
         }
+        v[1].setText(k.isEmpty() ? "Unknown" : k);
+        ViewGroup row = M3.buttonRow(a);
+        row.setPadding(0, M3.dp(a, 8), 0, 0);
+        secureBoot = M3.pill(a, R.drawable.ic_shield, M3Theme.BLUE, "");
+        turbo = M3.pill(a, R.drawable.ic_bolt, M3Theme.BLUE, "");
+        bluetooth = M3.pill(a, R.drawable.ic_bluetooth, M3Theme.BLUE, "");
+        row.addView(secureBoot);
+        row.addView(turbo);
+        row.addView(bluetooth);
+        card.addView(row);
+        showFeatures();
         return card;
+    }
+
+    private View batteryPanel() {
+        LinearLayout p = new LinearLayout(a);
+        p.setGravity(Gravity.CENTER_VERTICAL);
+        p.setPadding(M3.dp(a, 12), 0, 0, 0);
+        android.graphics.drawable.GradientDrawable g = new android.graphics.drawable.GradientDrawable(android.graphics.drawable.GradientDrawable.Orientation.LEFT_RIGHT,
+                new int[] {M3Theme.surfaceContainerHigh(a), M3Theme.surfaceContainer(a), M3Theme.accentCard(a, M3Theme.GREEN)});
+        g.setCornerRadius(M3.dp(a, 12));
+        g.setStroke(M3.dp(a, 1), M3Theme.outlineVariant(a));
+        p.setBackground(g);
+        p.setClipToOutline(true);
+        LinearLayout words = new LinearLayout(a);
+        words.setOrientation(LinearLayout.VERTICAL);
+        words.setPadding(0, M3.dp(a, 10), 0, M3.dp(a, 10));
+        words.addView(M3.bodySmall(a, "Battery"));
+        pcBattery = M3.titleSmall(a, "");
+        words.addView(pcBattery);
+        pcBatteryMore = M3.bodySmall(a, "");
+        words.addView(pcBatteryMore);
+        p.addView(words, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        batteryArt = new Charts.Battery(a, M3Theme.accent(a, M3Theme.GREEN));
+        p.addView(batteryArt, new LinearLayout.LayoutParams(M3.dp(a, 112), M3.dp(a, 76)));
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        lp.topMargin = lp.bottomMargin = M3.dp(a, 8);
+        p.setLayoutParams(lp);
+        p.setVisibility(View.GONE);
+        batteryPanel = p;
+        return p;
+    }
+
+    /** What is on in this laptop; what cannot be read is not shown. */
+    private void showFeatures() {
+        Boolean sb = null;
+        try (java.io.FileInputStream in = new java.io.FileInputStream("/sys/kernel/boot_params/data")) {
+            byte[] b = new byte[4096];
+            int n = 0, r;
+            while (n < b.length && (r = in.read(b, n, b.length - n)) > 0) n += r;
+            sb = SysInfo.secureBoot(b, n);
+        } catch (Exception e) {
+            // not told
+        }
+        feature(secureBoot, sb, "Secure Boot");
+        String no = SysInfo.firstLine(readText(CPU + "/intel_pstate/no_turbo")), boost = SysInfo.firstLine(readText(CPU + "/cpufreq/boost"));
+        feature(turbo, !no.isEmpty() ? Boolean.valueOf(no.equals("0")) : !boost.isEmpty() ? Boolean.valueOf(boost.equals("1")) : null, "Turbo");
+        boolean has = a.getPackageManager().hasSystemFeature(android.content.pm.PackageManager.FEATURE_BLUETOOTH);
+        feature(bluetooth, has ? Boolean.valueOf(android.provider.Settings.Global.getInt(a.getContentResolver(), "bluetooth_on", 0) != 0) : null, "Bluetooth");
+    }
+
+    private static void feature(TextView v, Boolean on, String name) {
+        v.setVisibility(on == null ? View.GONE : View.VISIBLE);
+        if (on == null) return;
+        text(v, name + (on ? " on" : " off"));
+        v.setAlpha(on ? 1f : 0.6f);
     }
 
     private View cpuCard() {
@@ -239,39 +304,24 @@ final class Dashboard {
         return card;
     }
 
-    private View diskCard() {
-        int c = M3Theme.accent(a, M3Theme.GREEN), t = M3Theme.accentContainer(a, M3Theme.GREEN);
-        LinearLayout card = M3.card(a, M3Theme.GREEN, R.drawable.ic_disk, "Disk", "Space in use");
-        card.addView(M3.titleSmall(a, "Apps and data"));
-        dataBar = new Charts.Bar(a, c, t);
-        ((LinearLayout.LayoutParams) dataBar.getLayoutParams()).topMargin = M3.dp(a, 8);
-        card.addView(dataBar);
-        dataText = M3.bodySmall(a, "");
-        dataText.setPadding(0, M3.dp(a, 8), 0, M3.dp(a, 16));
-        card.addView(dataText);
-        card.addView(M3.titleSmall(a, "Project Dessert x86 system"));
-        sysBar = new Charts.Bar(a, c, t);
-        ((LinearLayout.LayoutParams) sysBar.getLayoutParams()).topMargin = M3.dp(a, 8);
-        sysBar.setVisibility(View.GONE);   // shown once the root service gives the partition's size
-        card.addView(sysBar);
-        sysText = M3.bodySmall(a, "Asking the system ...");
-        sysText.setPadding(0, M3.dp(a, 8), 0, 0);
-        card.addView(sysText);
-        return card;
-    }
-
-    /** A label / value line (label 96dp wide, value selectable); returns the value view, whose parent is the line. */
-    private TextView row(LinearLayout card, String label) {
+    /** Two names with their values under them, side by side; the values can be selected. */
+    private TextView[] pair(LinearLayout card, String left, String right) {
         LinearLayout row = new LinearLayout(a);
+        row.setBaselineAligned(false);
         row.setPadding(0, M3.dp(a, 4), 0, M3.dp(a, 4));
-        TextView l = M3.body(a, label);
-        l.setTextColor(M3Theme.onSurfaceVariant(a));
-        row.addView(l, new LinearLayout.LayoutParams(M3.dp(a, 96), ViewGroup.LayoutParams.WRAP_CONTENT));
-        TextView v = M3.body(a, "…");
-        v.setTextIsSelectable(true);
-        row.addView(v, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        TextView[] r = new TextView[2];
+        for (int i = 0; i < 2; i++) {
+            LinearLayout box = new LinearLayout(a);
+            box.setOrientation(LinearLayout.VERTICAL);
+            box.setPadding(0, 0, M3.dp(a, i == 0 ? 12 : 0), 0);
+            box.addView(M3.bodySmall(a, i == 0 ? left : right));
+            r[i] = M3.titleSmall(a, "…");
+            r[i].setTextIsSelectable(true);
+            box.addView(r[i]);
+            row.addView(box, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        }
         card.addView(row);
-        return v;
+        return r;
     }
 
     // ---------------------------------------------------------------- every 2 s
@@ -283,8 +333,8 @@ final class Dashboard {
         showBattery();
         showNetwork();
         showMemory();
-        showDisk();
-        if (!reading) { reading = true; reader.execute(this::readCpu); }
+        disk.update();
+        if (!reading) { reading = true; reader.execute(() -> { readCpu(); disk.read(); }); }
     }
 
     private void showMemory() {
@@ -309,31 +359,33 @@ final class Dashboard {
         }
     }
 
-    private void showDisk() {
-        try {
-            android.os.StatFs st = new android.os.StatFs(android.os.Environment.getDataDirectory().getPath());
-            long total = st.getTotalBytes(), free = st.getAvailableBytes(), used = Math.max(0, total - free);
-            dataBar.setValue(total > 0 ? used / (float) total : 0f);
-            dataBar.setContentDescription("Apps and data " + SysInfo.percent(used, total) + "% used");
-            text(dataText, Util.size(used) + " used of " + Util.size(total) + " • " + Util.size(free) + " free");
-        } catch (Exception e) {
-            text(dataText, "Unknown");
-        }
-    }
-
     private void showBattery() {
         Intent b = a.registerReceiver(null, new IntentFilter(Intent.ACTION_BATTERY_CHANGED));
         int level = b == null ? -1 : b.getIntExtra(BatteryManager.EXTRA_LEVEL, -1), scale = b == null ? 0 : b.getIntExtra(BatteryManager.EXTRA_SCALE, 100);
         boolean there = level >= 0 && scale > 0 && b.getBooleanExtra(BatteryManager.EXTRA_PRESENT, true);
         battery.setVisibility(there ? View.VISIBLE : View.GONE);
-        pcBatteryRow.setVisibility(battery.getVisibility());
+        batteryPanel.setVisibility(battery.getVisibility());
         if (!there) return;
         int st = b.getIntExtra(BatteryManager.EXTRA_STATUS, 0);
         String s = level * 100 / scale + "%" + (st == BatteryManager.BATTERY_STATUS_CHARGING ? ", charging" : st == BatteryManager.BATTERY_STATUS_FULL ? ", full"
                 : b.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0) != 0 ? ", plugged in" : "");
         text(battery, "Battery " + s);
+        text(pcBattery, s.replace(", c", " • C").replace(", f", " • F").replace(", p", " • P"));
+        batteryArt.set(level / (float) scale);
+        BatteryManager m = a.getSystemService(BatteryManager.class);
+        long left = st == BatteryManager.BATTERY_STATUS_CHARGING ? m.computeChargeTimeRemaining() : -1;
+        boolean full = left > 0;
+        if (st == BatteryManager.BATTERY_STATUS_DISCHARGING && android.os.Build.VERSION.SDK_INT >= 31) {
+            java.time.Duration d = a.getSystemService(android.os.PowerManager.class).getBatteryDischargePrediction();
+            if (d != null) left = d.toMillis();
+        }
         int turns = android.os.Build.VERSION.SDK_INT >= 34 ? b.getIntExtra(BatteryManager.EXTRA_CYCLE_COUNT, 0) : 0;
-        text(pcBattery, s + (turns > 0 ? "\n" + turns + " charge cycles" : ""));
+        String watts = st == BatteryManager.BATTERY_STATUS_CHARGING || st == BatteryManager.BATTERY_STATUS_DISCHARGING
+                ? SysInfo.watts(m.getIntProperty(BatteryManager.BATTERY_PROPERTY_CURRENT_NOW), b.getIntExtra(BatteryManager.EXTRA_VOLTAGE, 0)) : "";
+        String more = (left > 0 ? (full ? "Full in " : "About ") + SysInfo.duration(left) + (full ? "" : " left") : "") + (watts.isEmpty() ? "" : " • " + watts)
+                + (turns > 0 ? " • " + turns + " cycles" : "");
+        text(pcBatteryMore, more.startsWith(" • ") ? more.substring(3) : more);
+        pcBatteryMore.setVisibility(more.isEmpty() ? View.GONE : View.VISIBLE);
     }
 
     private void showNetwork() {
@@ -369,7 +421,7 @@ final class Dashboard {
                 try { stat = new RandomAccessFile("/proc/stat", "r"); } catch (Exception e) { statClosed = true; }   // SELinux blocks
             }
             // the file stays open: with SELinux only watching, every opening would be a line in the log
-            load = stat != null ? stats.fromStat(readStat()) : stats.fromIdle(CPU, cpus, System.nanoTime() / 1000);
+            load = stat != null ? stats.fromStat(readAll(stat)) : stats.fromIdle(CPU, cpus, System.nanoTime() / 1000);
             c = load != null && load.length == cores.length ? cores : null;
             khz = CpuStats.fastest(CPU, cpus);
             degrees = temperature();
@@ -383,11 +435,12 @@ final class Dashboard {
         a.runOnUiThread(() -> showCpu(l, co, k, t));
     }
 
-    private String readStat() throws Exception {
-        stat.seek(0);
+    /** A file of /proc from its start; it stays open. */
+    static String readAll(RandomAccessFile f) throws Exception {
+        f.seek(0);
         byte[] b = new byte[65536];
         int n = 0, r;
-        while (n < b.length && (r = stat.read(b, n, b.length - n)) > 0) n += r;
+        while (n < b.length && (r = f.read(b, n, b.length - n)) > 0) n += r;
         return new String(b, 0, n, StandardCharsets.US_ASCII);
     }
 
@@ -424,27 +477,9 @@ final class Dashboard {
         return 0;
     }
 
-    /** DESSERTSYS from the root service's answer: a bar when it gives the partition's size, else the free space alone. */
-    void showSystemPartition(Updater.Info i) {
-        if (i == null) return;
-        if (i.freeKb < 0) { sysText.setText("Free space unknown."); sysBar.setVisibility(View.GONE); return; }
-        String logs = i.logsKb > 0 ? "\nThe logs of the last starts use " + Util.size(i.logsKb * 1024) + "." : "";
-        boolean size = i.totalKb > 0 && i.totalKb >= i.freeKb;
-        sysBar.setVisibility(size ? View.VISIBLE : View.GONE);
-        if (size) {
-            long used = i.totalKb - i.freeKb;
-            sysBar.setValue(used / (float) i.totalKb);
-            sysBar.setContentDescription("Project Dessert x86 system " + SysInfo.percent(used, i.totalKb) + "% used");
-            sysText.setText(Util.size(used * 1024) + " used of " + Util.size(i.totalKb * 1024) + " • " + Util.size(i.freeKb * 1024) + " free" + logs);
-        } else {
-            sysText.setText(Util.size(i.freeKb * 1024) + " free" + logs);
-        }
-    }
+    void showSystemPartition(Updater.Info i) { disk.showSystemPartition(i); }
 
-    void noSystemPartition(String why) {
-        sysBar.setVisibility(View.GONE);
-        sysText.setText(why);
-    }
+    void noSystemPartition(String why) { disk.noSystemPartition(why); }
 
     // ---------------------------------------------------------------- helpers
     /** The laptop's maker and model from the firmware (DMI) when the system lets an app read it, else Android's own name. */
@@ -490,7 +525,7 @@ final class Dashboard {
     }
 
     /** Sets a text only when it changed (a new layout every 2 s would undo a selection). */
-    private static void text(TextView v, String s) {
+    static void text(TextView v, String s) {
         if (!s.contentEquals(v.getText())) v.setText(s);
     }
 

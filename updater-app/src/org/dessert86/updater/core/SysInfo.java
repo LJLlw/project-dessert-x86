@@ -116,4 +116,16 @@ public final class SysInfo {
         if (total <= 0) return 0;
         return (int) Math.max(0, Math.min(100, Math.round(part * 100.0 / total)));
     }
+
+    /** Secure Boot from the kernel's boot data (/sys/kernel/boot_params/data, "secure_boot" at 0x1ec: 2 off, 3 on), or null. */
+    public static Boolean secureBoot(byte[] params, int size) {
+        int v = size > 0x1ec ? params[0x1ec] : 0;
+        return v == 3 ? Boolean.TRUE : v == 2 ? Boolean.FALSE : null;
+    }
+
+    /** The power that goes in or out of the battery (µA, mV), "" when the numbers make no sense for a laptop. */
+    public static String watts(int microAmps, int milliVolts) {
+        double w = microAmps == Integer.MIN_VALUE ? 0 : Math.abs((double) microAmps) * milliVolts / 1e9;
+        return w < 0.5 || w > 250 || milliVolts <= 0 ? "" : String.format(java.util.Locale.ROOT, w < 10 ? "%.1f W" : "%.0f W", w);
+    }
 }

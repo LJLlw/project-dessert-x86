@@ -90,6 +90,21 @@ def down_to(g, text, tries=8):
     return None
 
 
+def answer_wait(g):
+    """Android's own "Process system isn't responding" after a slow first start covers the app."""
+    if 'Application Not Responding' in g.sh('dumpsys window | grep mCurrentFocus'):
+        x = g.sh('uiautomator dump /data/local/tmp/ui.xml >/dev/null 2>&1; cat /data/local/tmp/ui.xml')
+        m = re.search(r'text="Wait"[^>]*?bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', x)
+        if m:
+            tap(g, (0, 0, 0, 0, *map(int, m.groups())))
+
+
+def laptop(g):
+    """What this computer does not have: Secure Boot on, and turbo (after cpuidle())."""
+    g.sh('cd /data/local/tmp; cat /sys/kernel/boot_params/data > bp; printf "\\003" | dd of=bp bs=1 seek=492 conv=notrunc 2>/dev/null; chmod 644 bp; '
+         'chcon u:object_r:sysfs:s0 bp; mount -o bind bp /sys/kernel/boot_params/data; mkdir -p cpu/intel_pstate; echo 0 > cpu/intel_pstate/no_turbo; chmod -R a+rX cpu; cd /')
+
+
 def steps(g):
     global W, H
     W, H = map(int, re.findall(r'(\d+)x(\d+)', g.sh('wm size'))[-1])
@@ -97,6 +112,7 @@ def steps(g):
     check('install the test icon pack', 'Success' in icons_test.install(g, open(os.path.join(ROOT, 'build/testpack.apk'), 'rb').read()))
     g.sh('am start --user 10 -n %s/.LauncherEntry' % APP)
     time.sleep(12)
+    answer_wait(g)
     n = find(nodes(g), "Don't send")    # the question of the first start
     if n:
         tap(g, n)
@@ -107,7 +123,7 @@ def steps(g):
     ns = nodes(g)
     g.screen('light')
     tab = find(ns, 'Dashboard'), find(ns, 'Updates')
-    check('the launcher icon opens the dashboard', all(tab) and find(ns, 'This PC') and find(ns, 'Processor') and not find(ns, 'Check for updates'), ns)
+    check('the launcher icon opens the dashboard', all(tab) and find(ns, 'PC information') and find(ns, 'Processor') and not find(ns, 'Check for updates'), ns)
     check('a load is shown', find(ns, '% busy'), [n[0] for n in ns])
     check('the graphics chip has its name', find(ns, 'Graphics'), [n[0] for n in ns])
     m = down_to(g, 'Preset: Automatic')
@@ -128,6 +144,9 @@ def steps(g):
         if find(nodes(g), 'You hear it after'):
             break
     check('it is saved', 'SPEAKER_PROFILE=bass' in g.sh('grep -h ^SPEAKER_PROFILE /postinstall/dessert/dessert.cfg'), [n[0] for n in nodes(g)])
+    down_to(g, 'Clean up')
+    ns = nodes(g)
+    check('the disk card has its speeds', find(ns, 'Read ') and find(ns, ' used, ') and find(ns, 'Logs'), [n[0] for n in ns])
     check('the icon card is there', down_to(g, 'Use these icons'))
     n = find(nodes(g), "Preview of Each app's own icon")
     check('it shows the apps\' own icons', n)
@@ -147,7 +166,7 @@ def steps(g):
     time.sleep(2)
     ns = nodes(g)
     g.screen('updates')
-    check('a swipe shows the updates', find(ns, 'Installed system') and not find(ns, 'This PC'), [n[0] for n in ns])
+    check('a swipe shows the updates', find(ns, 'Installed system') and not find(ns, 'PC information'), [n[0] for n in ns])
     check('and not the other page', not find(ns, 'Use these icons'))
     g.sh('cmd uimode night yes')
     time.sleep(6)
@@ -156,7 +175,7 @@ def steps(g):
     check('the dark theme keeps the page', find(ns, 'Installed system'), [n[0] for n in ns])
     g.sh('input swipe %d %d %d %d 150' % (W * 2 // 10, H // 2, W * 7 // 10, H // 2))
     time.sleep(4)
-    check('a swipe back shows the dashboard', find(nodes(g), 'RAM') or find(nodes(g), 'This PC'))
+    check('a swipe back shows the dashboard', find(nodes(g), 'RAM') or find(nodes(g), 'PC information'))
     for _ in range(6):
         g.sh('input swipe %d %d %d %d 200' % (W // 2, H * 2 // 5, W // 2, H * 4 // 5))
     time.sleep(3)
@@ -167,6 +186,21 @@ def steps(g):
     g.sh('input keyevent 3; sleep 2; am start --user 10 -n %s/.MainActivity' % APP)
     time.sleep(4)
     check('Settings and notifications open the updates', find(nodes(g), 'Installed system'))
+    tap(g, find(nodes(g), 'Dashboard'))
+    n = down_to(g, 'Clean up')
+    if n:
+        tap(g, n)
+        g.screen('clean-ask')
+        n = [x for x in nodes(g) if x[0] == 'Clean up']
+        if n:
+            tap(g, n[-1])
+    for _ in range(12):
+        time.sleep(2)
+        n = find(nodes(g), 'freed.') or find(nodes(g), 'next to nothing') or find(nodes(g), 'Not cleared')
+        if n:
+            break
+    g.screen('clean-done')
+    check('the clean-up button clears caches', n and 'Not' not in n[0], n)
     # a busy screen gets a whole swipe as one event: it has to count all the same
     g.sh('am force-stop --user 10 %s; am start --user 10 -n %s/.MainActivity; sleep 3; input swipe %d %d %d %d 150' % (APP, APP, W * 2 // 10, H // 2, W * 7 // 10, H // 2))
     time.sleep(3)
@@ -176,11 +210,12 @@ def steps(g):
     g.sh('am force-stop --user 10 ' + APP)
     if BLOCK:
         cpuidle(g)
+        laptop(g)
     g.sh('am start --user 10 -n %s/.LauncherEntry' % APP)
     time.sleep(12)
     ns = nodes(g)
     g.screen('narrow')
-    check('a narrow window, with a battery', find(ns, 'Battery 80%, charging') and find(ns, 'This PC'), [n[0] for n in ns])
+    check('a narrow window, with a battery', find(ns, 'Battery 80%, charging') and find(ns, 'PC information') and find(ns, '80% • Charging') and find(ns, 'BIOS') and find(ns, 'Secure Boot on') and find(ns, 'Turbo on'), [n[0] for n in ns])
     W, H = 640, 800
     n = down_to(g, 'Each core')
     ns = nodes(g)
