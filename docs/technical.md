@@ -265,13 +265,18 @@ it installs rEFInd, a start menu for both. Windows' own cannot start our kernel.
 
 **The whole disk.** Four partitions, as on a looper stick. Everything on the disk is lost.
 
-In both cases nothing is written before you have typed the disk's serial number (next to another system, "yes" is enough), and every file is read back and
+In both cases nothing is written before you have typed yes or the disk's serial number, and every file is read back and
 compared at the end.
 
 **Installed already.** The installer offers to update it, which keeps apps, accounts and settings; to install it again; or only to copy its logs. Installations from
 before December 2026 have 8 GiB for the system. The update offers to make that 12 (type `GROW`), which updates from the laptop itself need.
 
 ### Accessibility (screen reader)
+
+The start menu of the stick and the installer are graphical: `installer/bin/dessert-splash panel` draws them and reads the keyboard
+(`tools/bootsplash/panel.c`), `installer/ui.sh` is the side of the scripts. Everything is also written on the text console, which takes over when
+the graphical screen cannot start or ends. Text only: `LEGACY_BOOT_SCREEN=1` in the stick's `dessert.cfg`, or the screen reader. The start menu is
+inside the kernel, so a stick needs a kernel built after 2026-12-31 for a graphical one.
 
 The menu and the installer speak English when the computer has sound that the kernel can use without firmware: most Intel laptops up to 2020
 and some later ones. The serial number is also read one character at a time, and the menu waits a minute. `A11Y=0` switches it off. The parts are Speakup in the
@@ -321,7 +326,7 @@ Every kernel build starts from Google's unchanged source and applies `kernel/pat
 signed if the key for Secure Boot is on the computer.
 
 Tests: `tools/run_tests.sh` runs those that need nothing special. In virtual computers: `kernel/isa_emu_test/run_isa_qemu.py` (the instructions),
-`run_installer_*.py` (the installer), `tools/qemu_boot_test.py` (the whole system up to the desktop) and `tools/qemu_selinux_test.py` (the same with SELinux blocking). `tools/qemu_bt_sleep_test.py` does Bluetooth after deep sleep, with a pretend chip (`tools/bt_sim/`).
+`run_installer_*.py` (the installer), `tools/qemu_installer_ui_test.py` (its graphical screens, with a keyboard), `tools/qemu_boot_test.py` (the whole system up to the desktop) and `tools/qemu_selinux_test.py` (the same with SELinux blocking). `tools/qemu_bt_sleep_test.py` does Bluetooth after deep sleep, with a pretend chip (`tools/bt_sim/`).
 
 ## Updating Googlebook OS
 
@@ -329,7 +334,7 @@ Dessert Toolbox does it on the laptop once a build has been checked here. How to
 
 ## Safety
 
-- The installer can erase a disk. It asks for the serial number first; there is no setting that skips it.
+- The installer can erase a disk. You have to type yes or its serial number first; there is no setting that skips it.
 - This is not a secure device. Keys and passwords are checked by software, the data is readable unless encryption was chosen, and SELinux writes down what it would block
   but lets it pass, unless blocking is on.
 - The kernel executes the missing instructions itself. A mistake there would be one in the kernel.

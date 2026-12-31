@@ -9,6 +9,7 @@
  *   dessert-splash run STATUS                               draw until SIGTERM/SIGINT (SPLASH_FB, SPLASH_TTY override the devices)
  *   dessert-splash start                                    the start screen, until Android draws (SPLASH_VCS too)
  *   dessert-splash render STATUS OUT.ppm WIDTH HEIGHT SECS  one frame, SECS after start, as a PPM (tests and previews)
+ *   dessert-splash panel DIR, panel-render, text            the installer's screens: panel.c, which this file includes
  *
  * STATUS: key=value lines, rewritten whole (written to STATUS.part and renamed), read again when it changes:
  *   mode=progress|done|error   title=  text=  footer=  from=N  to=N   (percent: the bar creeps from `from` towards `to`, never
@@ -608,11 +609,17 @@ static int cmd_start(void) {
     return 0;
 }
 
+#include "panel.c"
+
 int main(int argc, char **argv) {
     if (argc == 2 && !strcmp(argv[1], "version")) { puts(DESSERT_SRC_SHA); return 0; }
     if (argc == 3 && !strcmp(argv[1], "run")) return cmd_run(argv[2]);
     if (argc == 2 && !strcmp(argv[1], "start")) return cmd_start();
+    if (argc == 3 && !strcmp(argv[1], "panel")) return cmd_panel(argv[2]);
+    if (argc == 2 && !strcmp(argv[1], "text")) return cmd_text();
+    if ((argc == 7 || argc == 8) && !strcmp(argv[1], "panel-render")) return cmd_panel_render(argv + 2, argc - 2);
     if (argc == 7 && !strcmp(argv[1], "render")) return cmd_render(argv[2], argv[3], atoi(argv[4]), atoi(argv[5]), strtof(argv[6], 0));
-    fprintf(stderr, "usage: dessert-splash version | run STATUS | start | render STATUS OUT.ppm WIDTH HEIGHT SECS\n");
+    fprintf(stderr, "usage: dessert-splash version | run STATUS | start | panel DIR | text | render STATUS OUT.ppm WIDTH HEIGHT SECS | "
+                    "panel-render SCREEN OUT.ppm WIDTH HEIGHT SECS [TYPED]\n");
     return 2;
 }
