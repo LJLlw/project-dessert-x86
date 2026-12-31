@@ -9,4 +9,6 @@
     <color name="ic_launcher_latch">#F3DDA8</color>
     <color name="ic_launcher_cherry">#E8838A</color>
     <color name="ic_launcher_cherry_line">#FFC2C4</color>
+    <!-- behind the icon while the app starts: M3Theme.surface -->
+    <color name="start_screen">#0F1514</color>
 </resources>

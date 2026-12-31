@@ -24,6 +24,7 @@ import org.dessert86.updater.ui.M3;
 import org.dessert86.updater.ui.M3Theme;
 import org.dessert86.updater.ui.FloatingBar;
 import org.dessert86.updater.ui.Pager;
+import org.dessert86.updater.ui.StartScreen;
 
 import java.io.BufferedReader;
 import java.io.InputStream;
@@ -418,6 +419,7 @@ public class MainActivity extends Activity {
         pager = new Pager(this, first, this::turned);
         pageBar = new FloatingBar(this, pager, new String[] {"Dashboard", "Updates", "Settings"}, new int[] {R.drawable.ic_dashboard, R.drawable.ic_updates, R.drawable.ic_settings});
         setContentView(M3.pagedScreen(this, appBar, pageBar, pager, wide ? 1440 : (M3.medium(this) ? 840 : 600), home, root, set));
+        if (saved == null) StartScreen.play(this, pageBar, appBar, first == UPDATES ? root : home);
 
         Notifier.channels(this);
         if (checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED)
