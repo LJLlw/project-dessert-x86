@@ -1,12 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Launcher icon colours, the dark theme: the same colours, deep, with light lines. -->
 <resources>
-    <color name="ic_launcher_background">#2B2415</color>
+    <color name="ic_launcher_background">#17263A</color>
     <color name="ic_launcher_frosting">#2F5C94</color>
     <color name="ic_launcher_frosting_line">#A6C8F5</color>
-    <color name="ic_launcher_box">#7A3528</color>
-    <color name="ic_launcher_box_line">#FFB4A3</color>
-    <color name="ic_launcher_latch">#E9B84E</color>
+    <color name="ic_launcher_box">#6E4C17</color>
+    <color name="ic_launcher_box_line">#F0C98A</color>
+    <color name="ic_launcher_latch">#F3DDA8</color>
     <color name="ic_launcher_cherry">#E8838A</color>
     <color name="ic_launcher_cherry_line">#FFC2C4</color>
 </resources>

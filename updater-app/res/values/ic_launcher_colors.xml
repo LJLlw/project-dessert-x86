@@ -1,12 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Launcher icon colours, the light theme: blue frosting on a coral toolbox, on cream. -->
+<!-- Launcher icon colours, the light theme: blue frosting on an amber toolbox, on pale blue. -->
 <resources>
-    <color name="ic_launcher_background">#FDF1D6</color>
-    <color name="ic_launcher_frosting">#BCD6F5</color>
+    <color name="ic_launcher_background">#E3EDFA</color>
+    <color name="ic_launcher_frosting">#A9CBF3</color>
     <color name="ic_launcher_frosting_line">#2F5F9E</color>
-    <color name="ic_launcher_box">#F0A898</color>
-    <color name="ic_launcher_box_line">#A63F2E</color>
-    <color name="ic_launcher_latch">#F3CB74</color>
+    <color name="ic_launcher_box">#F6D183</color>
+    <color name="ic_launcher_box_line">#8A5F1E</color>
+    <color name="ic_launcher_latch">#FFF6DF</color>
     <color name="ic_launcher_cherry">#E8838A</color>
     <color name="ic_launcher_cherry_line">#B5525A</color>
 </resources>
