@@ -12,7 +12,7 @@ check() { if eval "$2" >/dev/null 2>&1; then ok "$1"; else bad "$1"; fi; }
 B=$ROOT/usb/installer/bin/dessert-splash
 
 check "the binary is built from these sources (tools/build_splash.sh)" \
-  "[ \"\$('$B' version)\" = \"\$(cat '$ROOT/tools/bootsplash/dessert_splash.c' '$ROOT/tools/bootsplash/make_assets.py' | sha256sum | cut -c1-64)\" ]"
+  "[ \"\$('$B' version)\" = \"\$(cat '$ROOT/tools/bootsplash/dessert_splash.c' '$ROOT/tools/bootsplash/make_assets.py' '$ROOT/updater-app/res/drawable-night-nodpi/dessert_pattern.png' | sha256sum | cut -c1-64)\" ]"
 check "static, so stage0 can run it" "file '$B' | grep -q 'statically linked'"
 
 # frames: PPM of the asked size, the middle column drawn, the corners background

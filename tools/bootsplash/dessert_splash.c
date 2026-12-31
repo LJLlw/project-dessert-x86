@@ -1,8 +1,8 @@
-/* dessert-splash: the full-screen "Installing update" screen of stage0, when Toolbox > Settings > Boot options > Display >
+/* dessert-splash: the full-screen "Installing update" screen of stage0, when Toolbox > Settings > Display >
  * "Legacy boot screen" is off (LEGACY_BOOT_SCREEN=0 in dessert.cfg). usb/sysupdate.sh starts it while it installs, undoes or
  * refuses an update and tells it what to show through a small status file; it draws on the framebuffer simpledrm gives stage0
- * (/dev/fb0) and puts the console in graphics mode meanwhile. Look: docs/bootscreen-preview.html (the owner's Gemini design in
- * the Dessert dark palette). Built static by tools/build_splash.sh into usb/installer/bin/dessert-splash; tested by
+ * (/dev/fb0) and puts the console in graphics mode meanwhile. Look: the layout of docs/bootscreen-preview.html in the colours of
+ * the Toolbox's icon, with its desserts behind (owner, 2026-12-31). Built static by tools/build_splash.sh into usb/installer/bin/dessert-splash; tested by
  * tools/test_splash.sh.
  *
  *   dessert-splash version                                  the sha256 of the sources it was built from
@@ -37,8 +37,9 @@
 
 enum { F_TITLE, F_BODY, F_STATUS, F_SMALL };
 typedef struct { float r, g, b; } rgb;
-static const rgb C_BG = {18, 22, 20}, C_INK = {230, 236, 233}, C_MUT = {159, 176, 170}, C_ACC = {163, 208, 190},
-                 C_ACC2 = {191, 236, 217}, C_CHERRY = {232, 131, 138}, C_PALE = {220, 239, 229}, C_WHITE = {255, 255, 255};
+/* the colours of the Toolbox's icon in the dark: blue frosting, amber toolbox, cherry (only for what went wrong) */
+static const rgb C_BG = {16, 22, 31}, C_INK = {230, 236, 244}, C_MUT = {161, 174, 191}, C_ACC = {166, 200, 245},
+                 C_AMBER = {240, 201, 138}, C_CHERRY = {232, 131, 138}, C_PALE = {214, 228, 247}, C_WHITE = {255, 255, 255};
 
 /* ------------------------------------------------------------------------------------------------ canvas */
 static int W, H;
@@ -136,6 +137,24 @@ static inline float capsule_d(float px, float py, float x0, float x1, float cy, 
 }
 
 /* ------------------------------------------------------------------------------------------------ background */
+/* The Toolbox's desserts at a place given in units of 1080p, averaged over a pixel; none behind the words in the middle. */
+static rgb desserts(rgb c, int x, int y) {
+    float ex = (x - W / 2.f) / (330 * S), ey = (y - H / 2.f) / (270 * S), far = clampf((sqrtf(ex * ex + ey * ey) - 1) / .5f, 0, 1);
+    if (far <= 0) return c;
+    float r = 0, g = 0, b = 0, a = 0, k = TILE_SCALE / S;
+    for (int i = 0; i < 4; i++) {
+        int tx = (int)((x + .25f + .5f * (i & 1)) * k) % TILE_W, ty = (int)((y + .25f + .5f * (i >> 1)) * k) % TILE_H;
+        unsigned p = tile_colour[tile[ty * TILE_W + tx]];
+        float pa = (p >> 24) / 1020.f;
+        r += pa * (p >> 16 & 255);
+        g += pa * (p >> 8 & 255);
+        b += pa * (p & 255);
+        a += pa;
+    }
+    if (a <= 0) return c;
+    return mix(c, (rgb){r / a, g / a, b / a}, a * .34f * far);
+}
+
 static void make_bg(void) {
     static const float bayer[4][4] = {{0, 8, 2, 10}, {12, 4, 14, 6}, {3, 11, 1, 9}, {15, 7, 13, 5}};
     float g1x = W / 2.f, g1y = 60 * S, g1s = 300 * S;
@@ -145,9 +164,10 @@ static void make_bg(void) {
         for (int x = 0; x < W; x++) {
             float d1 = ((x - g1x) * (x - g1x) + (y - g1y) * (y - g1y)) / (g1s * g1s);
             float d2 = ((x - g2x) * (x - g2x) + (y - g2y) * (y - g2y)) / (g2s * g2s);
-            float a1 = .30f * expf(-d1), a2 = .20f * expf(-d2);
+            float a1 = .24f * expf(-d1), a2 = .14f * expf(-d2);
             rgb c = mix(C_BG, C_ACC, a1);
-            c = mix(c, C_CHERRY, a2);
+            c = mix(c, C_AMBER, a2);
+            c = desserts(c, x, y);
             float v = sqrtf((x - vx) * (x - vx) + (y - vy) * (y - vy)) / vmax;
             float t = clampf((v - .3f) / .7f, 0, 1);
             float k = 1 - .55f * t * t * (3 - 2 * t);
@@ -259,11 +279,11 @@ static void bar(float x0, float y0, float w, float h, float pct, float now) {
             float cf = clampf(.5f - capsule_d(px, py, x0, x0 + fw, cy, r), 0, 1);
             if (cf <= 0) continue;
             float t = clampf((px - x0) / fw, 0, 1);
-            rgb c = t < .55f ? mix(C_PALE, C_ACC, t / .55f) : mix(C_ACC, C_CHERRY, (t - .55f) / .45f);
+            rgb c = t < .55f ? mix(C_PALE, C_ACC, t / .55f) : mix(C_ACC, C_AMBER, (t - .55f) / .45f);
             put(x, y, c, cf);
             if (bw > 1) {
                 float u = (px - bx) / bw;
-                if (u > 0 && u < 1) put(x, y, (rgb){240, 255, 248}, cf * .55f * (1 - fabsf(2 * u - 1)));
+                if (u > 0 && u < 1) put(x, y, (rgb){244, 250, 255}, cf * .55f * (1 - fabsf(2 * u - 1)));
             }
         }
 }
@@ -274,7 +294,7 @@ static void view_progress(float now, float alpha) {
     if (colw > W - L(48)) colw = W - L(48);
     int x0 = cx - colw / 2, y = H / 2 - L(379) / 2;
     float pulse = (1 - cosf(now / 4.5f * 2 * (float)M_PI)) / 2;
-    glow(cx, y + L(48), 36 * S, mix(C_ACC, C_CHERRY, pulse), .16f + .10f * pulse);
+    glow(cx, y + L(48), 36 * S, mix(C_ACC, C_AMBER, pulse), .16f + .10f * pulse);
     draw_img(&SC->logo, cx - SC->logo.w / 2, y, 1);
     y += L(96 + 34);
     const char *title = "Project Dessert";
@@ -291,7 +311,7 @@ static void view_progress(float now, float alpha) {
     char pct[8], line[400];
     snprintf(pct, sizeof pct, "%d%%", (int)disp);
     float pw = text_w(F_STATUS, pct, 0);
-    draw_text(F_STATUS, pct, x0 + colw - pw, y + L(14), C_ACC2, 1, 0);
+    draw_text(F_STATUS, pct, x0 + colw - pw, y + L(14), C_AMBER, 1, 0);
     float tt = now - t_text;   /* status line: the old one fades out, the new one in */
     const char *msg = tt < .15f ? old_text : shown_text;
     float ma = tt < .15f ? 1 - tt / .15f : clampf((tt - .15f) / .15f, 0, 1);

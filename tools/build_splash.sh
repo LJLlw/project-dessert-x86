@@ -9,7 +9,7 @@ ROOT=$(cd "$(dirname "$0")/.." && pwd)
 SRC=$ROOT/tools/bootsplash
 OUT=${1:-$ROOT/usb/installer/bin/dessert-splash}
 T=$(mktemp -d); trap 'rm -rf "$T"' EXIT HUP INT TERM
-SHA=$(cat "$SRC/dessert_splash.c" "$SRC/make_assets.py" | sha256sum | cut -c1-64)
+SHA=$(cat "$SRC/dessert_splash.c" "$SRC/make_assets.py" "$ROOT/updater-app/res/drawable-night-nodpi/dessert_pattern.png" | sha256sum | cut -c1-64)
 python3 "$SRC/make_assets.py" "$T/assets.h"
 ${CC:-gcc} ${SPLASH_CFLAGS:-} -std=gnu11 -O2 -Wall -Wextra -Werror -static -s -I"$T" -DDESSERT_SRC_SHA="\"$SHA\"" \
   -o "$OUT.tmp" "$SRC/dessert_splash.c" -lm
