@@ -48,6 +48,33 @@ public class DashboardTest {
         check("cpu: a thread that goes away starts again", l == null);
         check("cpu: an empty or odd file gives nothing", st.fromStat("") == null && st.fromStat("cpu0 x\n") == null && st.fromStat(null) == null);
 
+        // ---- the PC card
+        byte[] bp = new byte[4096];
+        check("pc: Secure Boot not told", SysInfo.secureBoot(bp, 4096) == null && SysInfo.secureBoot(bp, 100) == null);
+        bp[0x1ec] = 3;
+        check("pc: Secure Boot on", Boolean.TRUE.equals(SysInfo.secureBoot(bp, 4096)));
+        bp[0x1ec] = 2;
+        check("pc: Secure Boot off", Boolean.FALSE.equals(SysInfo.secureBoot(bp, 4096)));
+        check("pc: watts in and out", SysInfo.watts(3900000, 11500).equals("45 W") && SysInfo.watts(-700000, 11500).equals("8.1 W"));
+        check("pc: no watts from odd numbers", SysInfo.watts(Integer.MIN_VALUE, 11500).isEmpty() && SysInfo.watts(0, 11500).isEmpty() && SysInfo.watts(900000, 0).isEmpty());
+
+        // ---- what the disk does
+        String d1 = " 259 0 nvme0n1 10 0 1000 5 20 0 2000 9 0 1 1\n 259 1 nvme0n1p1 10 0 900 5 20 0 1900 9 0 1 1\n 8 0 sda 1 0 7 5 2 0 7 9 0 1 1\n";
+        java.util.Set<String> own = java.util.Collections.singleton("nvme0n1");
+        DiskStats ds = new DiskStats();
+        check("disk: the first look has no speed yet", ds.rate(d1, own, 1000000000L) == null);
+        long[] sp = ds.rate(d1.replace(" 1000 ", " 5000 ").replace(" 2000 ", " 3000 ").replace("0 7 5", "0 999 5"), own, 3000000000L);
+        check("disk: bytes a second of the whole disk, no partition, no stick", sp != null && sp[0] == 1024000 && sp[1] == 256000);
+        check("disk: counters that start again give nothing", ds.rate(d1, own, 4000000000L) == null);
+        check("disk: no such disk, no file", ds.rate(d1, java.util.Collections.<String>emptySet(), 5000000000L) == null && ds.rate(null, own, 6000000000L) == null);
+        check("disk: speeds", DiskStats.speed(0).equals("0 KB/s") && DiskStats.speed(2516582).equals("2.4 MB/s") && DiskStats.speed(300 << 20).equals("300 MB/s"));
+        File blocks = new File(a[0], "block");
+        for (String n : new String[] {"nvme0n1", "loop0", "dm-1"}) new File(blocks, n).mkdirs();
+        File stick = new File(a[0], "usb1/block/sda");
+        stick.mkdirs();
+        Files.createSymbolicLink(new File(blocks, "sda").toPath(), stick.toPath().toAbsolutePath());
+        check("disk: the laptop's own disks only", DiskStats.internal(blocks).equals(own) && DiskStats.internal(new File(a[0], "no")).isEmpty());
+
         // ---- processor load from the idle time of each core (µs), where /proc/stat is closed to apps
         File base = new File(a[0], "cpu");
         for (int c : new int[] {0, 1, 2, 10}) {

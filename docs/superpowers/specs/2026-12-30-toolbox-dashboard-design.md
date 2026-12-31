@@ -14,6 +14,8 @@ The app opens as a dashboard of the laptop. Everything about updates moves to a 
 - Real numbers only. What a laptop does not report is hidden, never invented.
 - Sound has presets only, no adjustable bands (owner, 2026-12-30). The graph is computed from the preset's own filters and changes with the choice. The card looks like the owner's picture: bars
   from the lower edge, five dB lines, a curve, and a pill with the preset's name, which opens the list.
+- PC and disk cards look like the owner's picture too, with what a laptop really reports. Left out: SSD health (nothing reads it yet), and serial
+  numbers (people share screenshots). Secure Boot comes from the kernel's boot data, disk speeds from /proc/diskstats, kept open.
 - Icons: six of the laptop's apps show the chosen pack before it is used (owner, 2026-12-30).
   A choice is saved as SPEAKER_PROFILE and applies at the next start.
 - No "optimize memory": Android manages memory itself.
