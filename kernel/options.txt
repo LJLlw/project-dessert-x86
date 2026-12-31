@@ -75,6 +75,12 @@ y: IIO IIO_BUFFER IIO_TRIGGER IIO_TRIGGERED_BUFFER IIO_KFIFO_BUF
 m: INTEL_ISH_HID INTEL_ISH_FIRMWARE_DOWNLOADER !AMD_SFH_HID HID_SENSOR_HUB HID_SENSOR_IIO_COMMON HID_SENSOR_IIO_TRIGGER
 m: HID_SENSOR_ACCEL_3D HID_SENSOR_GYRO_3D HID_SENSOR_MAGNETOMETER_3D HID_SENSOR_ALS HID_SENSOR_PROX HID_SENSOR_INCLINOMETER_3D
 m: HID_SENSOR_DEVICE_ROTATION HID_SENSOR_CUSTOM_SENSOR
+# Tablets and handhelds that have no HID sensor hub carry an I2C accelerometer/IMU instead. dessert-autorotate reads any IIO
+# accelerometer, so these give it auto-rotation; each binds only where its chip sits on the I2C bus (coldplug loads them by modalias).
+m: BMI160_I2C BMI323_I2C BMC150_ACCEL KXCJK1013 MXC4005 INV_MPU6050_I2C INV_ICM42600_I2C
+# GPD handheld fan and temperatures (gpd-fan): hwmon, so the Game Bar shows them. Its dmi table reaches modules.alias, so
+# dessert_dmi_modules in hwdetect.sh loads it on a GPD machine (no explicit rule, like the other dmi-matched drivers).
+m: SENSORS_GPD
 
 ## Wi-Fi, network, modems
 m: CFG80211 MAC80211
