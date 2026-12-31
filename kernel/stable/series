@@ -33,7 +33,7 @@
 0021-interconnect-debugfs-replace-writable-string-helper.patch
 0022-drm-dp_mst-ask-a-hub-again-that-did-not-answer.patch
 0023-clk-tps68470-keep-the-I2C-controller-awake.patch
-0024-ASoC-tas2783-ask-for-the-speaker-tuning-of-the-model.patch
+0024-ASoC-tas2783-driver-of-Linux-master-four-speakers.patch
 0025-usb-pci-quirks-ask-only-a-BIOS-that-holds-the-xHCI.patch
 0026-platform-x86-asus-wmi-hotkeys-after-S3.patch
 0027-sound-microphone-and-mute-light-of-three-laptops.patch
