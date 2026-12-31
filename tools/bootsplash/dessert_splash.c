@@ -571,12 +571,13 @@ static int cmd_start(void) {
     const float LONGEST = 120, STAY = 5, FADE = .5f;
     int dev = open("/dev", O_RDONLY | O_DIRECTORY | O_CLOEXEC);   /* stays this folder when stage0 moves it under Android */
     const char *path = env("SPLASH_FB", "fb0"), *why = "two minutes are over";
-    const char *bad = fb_open(dev, path);
-    if (bad) { fprintf(stderr, "dessert-splash: start: %s\n", bad); return 1; }
+    const char *bad;
+    signals();
+    for (float s0 = mono(), most = strtof(env("SPLASH_WAIT", "30"), 0); (bad = fb_open(dev, path)); nap(100))   /* none before a driver? */
+        if (stop || mono() - s0 >= most) { fprintf(stderr, "dessert-splash: start: %s\n", bad); return 1; }
     int tty = openat(dev, env("SPLASH_TTY", "tty1"), O_RDWR | O_CLOEXEC), vcs = openat(dev, env("SPLASH_VCS", "vcs1"), O_RDONLY | O_CLOEXEC);
     if (console_text(vcs)) { fprintf(stderr, "dessert-splash: start: the console has text, not shown\n"); return 0; }
     if (tty >= 0) ioctl(tty, KDSETMODE, KD_GRAPHICS);
-    signals();
     snprintf(st.mode, sizeof st.mode, "start");
     float t0 = mono(), looked = -1, all = -9, taken = -1, now;
     while ((now = mono() - t0) < LONGEST) {

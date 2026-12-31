@@ -360,7 +360,7 @@ check "cancel removes waiting bundles" "SU stage '$SB' --dessert '$G' >/dev/null
 check "status reports the set and the key" "SU status '$G' | grep -q 'signing key: installed'"
 
 # --- stage writes big files in flushed chunks and records their hashes; the next start skips hashing them only if nothing changed
-mk_src "$T/s3" 16000001 v1; head -c 2621440 /dev/urandom > "$T/s3/usb/firmware/c.bin"
+mk_src "$T/s3" 16000001 v1; { head -c 2621439 /dev/urandom; printf A; } > "$T/s3/usb/firmware/c.bin"   # (ends in A: the Z below is always a change)
 B3=$(build v3 "$T/s3" "$T/t1" 220 --base "$B1/manifest") || bad "build v3"
 SB3() { rm -rf "$G/update.inbox"; (export SYSUPDATE_TEST_CHUNK_MB=1 SYSUPDATE_TEST_CHECKED_MIN=1048576; SU stage "$B3" --dessert "$G") >/dev/null 2>&1 || return 1
   I3=$(ls -d "$G/update.inbox"/dessert86-update-*); SC3=$I3/staged.checked; F3=$I3/files/firmware/c.bin; }

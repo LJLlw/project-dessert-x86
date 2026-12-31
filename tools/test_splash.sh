@@ -40,7 +40,7 @@ for s in 1366x768 1920x1080 1920x1280 2560x1600 3840x2160; do
 done
 printf 'mode=start\n' > "$T/s"
 check "the start screen moves" "'$B' render '$T/s' '$T/s1.ppm' 1920 1080 0.9 && '$B' render '$T/s' '$T/s2.ppm' 1920 1080 1.4 && ppm_ok '$T/s1.ppm' 1920 1080 && ! cmp -s '$T/s1.ppm' '$T/s2.ppm'"
-check "start without a framebuffer fails cleanly" "! SPLASH_FB='$T/nofb' '$B' start 2>'$T/err' && grep -q nofb '$T/err'"
+check "start without a framebuffer fails cleanly" "! SPLASH_WAIT=0.3 SPLASH_FB='$T/nofb' '$B' start 2>'$T/err' && grep -q nofb '$T/err'"
 check "the done view differs from the progress view" "! cmp -s '$T/p-1920x1080.ppm' '$T/d-1920x1080.ppm'"
 check "the bar creeps towards 'to' but stays below it" "'$B' render '$T/p' '$T/p0.ppm' 1920 1080 0.5 && '$B' render '$T/p' '$T/p9.ppm' 1920 1080 300 && ! cmp -s '$T/p0.ppm' '$T/p9.ppm'"
 # anything it cannot use is ignored
