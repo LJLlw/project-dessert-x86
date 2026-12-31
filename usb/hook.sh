@@ -1918,6 +1918,11 @@ dessert_touchpad_lines() {
       # from 10, Android a tap only from 25. And they measure a finger in steps of about 4.3 mm: four are normal, but five already were a
       # palm (limit 21.2 mm). The TrackPoint of such a laptop has the same numbers and takes no notice. Values found by CapivaOS (issue 748).
       printf 'gestureProp.%s\n' 'Tap_Minimum_Pressure = 10.0' 'Palm_Width = 29.0' ;;
+    27c6:0d43)
+      # Dell Inspiron 15 3520, a Goodix I2C-HID touchpad (hid-multitouch): a light tap registers a pressure below Android's default
+      # tap threshold of 25, so roughly every other tap was dropped (about two taps for one click), with or without the flick setting.
+      # Lower the threshold to the floor the kernel counts a touch from; a firmer press still clicks as before.
+      printf 'gestureProp.%s\n' 'Tap_Minimum_Pressure = 10.0' ;;
   esac
 }
 
