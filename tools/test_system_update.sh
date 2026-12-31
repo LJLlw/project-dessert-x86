@@ -669,6 +669,36 @@ rm -rf "$T/rg/b" "$RO"/*; SU_LOGCAT=$T/rg/logcat SU_DUMPSYS=$T/rg/dumpsys RP --l
 check "report: no bluetooth.txt in an automatic error report" "[ -z \"\$(find '$T/rg/b' -name bluetooth.txt)\" ]"
 check "report: no apps.txt in an automatic error report" "[ -z \"\$(find '$T/rg/b' -name apps.txt)\" ]"
 check "report: no sound.txt in an automatic error report" "[ -z \"\$(find '$T/rg/b' -name sound.txt)\" ]"
+check "report: no sleep.txt in an automatic error report" "[ -z \"\$(find '$T/rg/b' -name sleep.txt)\" ]"
+# sleep, likewise: which alarms woke the PC, the most first, and what Doze was doing (SU_SYS: a fake /sys)
+mkdir -p "$T/rg/sys/power/suspend_stats"; echo 67 > "$T/rg/sys/power/suspend_stats/success"; echo 's2idle [deep]' > "$T/rg/sys/power/mem_sleep"
+cat > "$T/rg/dumpsys" <<'EOT'
+#!/bin/sh
+case $1 in
+  deviceidle) echo '  mLightEnabled=true  mDeepEnabled=true'; echo '  mCharging=false'; echo '  mState=IDLE_PENDING mLightState=INACTIVE'; echo '    secret.app.on.a.list';;
+  alarm) cat <<'EOA'
+  Pending alarms: secret.app.pending
+  Alarm Stats:
+  1000:android +71ms running, 8 wakeups:
+    +28ms 0 wakes 1 alarms, last -2m54s790ms:
+      *alarm*:android.intent.action.UPDATE_CT_LOGS
+    +16ms 6 wakes 6 alarms, last -45s207ms:
+      *walarm*:WriteBufferAlarm
+  u10a210:com.example.mail +65ms running, 51 wakeups:
+    +65ms 51 wakes 53 alarms, last -1m2s3ms:
+      *walarm*:com.example.mail/.Sync jane.doe@example.com
+
+  Alarm manager stats:
+    REORDER: count=12
+EOA
+  ;;
+  *) exit 1;;
+esac
+EOT
+rm -rf "$T/rg/b" "$RO"/*; SU_SYS=$T/rg/sys SU_LOGCAT=true SU_DUMPSYS=$T/rg/dumpsys RP > /dev/null 2>&1; mkdir -p "$T/rg/b"; tar -C "$T/rg/b" -xzf "$RO"/*.tar.gz; RB=$(ls -d "$T/rg/b"/dessert86-report-*)/system/sleep.txt
+check "report: sleep.txt names the alarms that woke the PC, the most first" "[ \"\$(grep -E 'WriteBufferAlarm|example.mail' '$RB' | awk '{print \$1}' | tr '\n' ' ')\" = '51 6 ' ] && grep -q 'u10a210:com.example.mail' '$RB' && ! grep -q UPDATE_CT_LOGS '$RB'"
+check "report: sleep.txt has the number of sleeps, their kind and Doze" "grep -q '^sleeps since the start: 67' '$RB' && grep -q '\[deep\]' '$RB' && grep -q 'mState=IDLE_PENDING' '$RB'"
+check "report: sleep.txt has no address and no other apps" "[ -s '$RB' ] && ! grep -qE 'jane|secret' '$RB'"
 # sound, likewise only in a report a person sends: cards, USB streams, outputs; no Bluetooth device's name
 mkdir -p "$T/rg/asound/card1"; echo ' 1 [Dock           ]: USB-Audio - Logi Dock' > "$T/rg/asound/cards"; echo 046d:0af4 > "$T/rg/asound/card1/usbid"; echo 'Status: Running' > "$T/rg/asound/card1/stream0"
 cat > "$T/rg/dumpsys" <<'EOT'
