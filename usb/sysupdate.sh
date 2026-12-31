@@ -73,14 +73,14 @@ su_cleanup_tmp() { [ -n "${W:-}" ] && rm -rf "$W"; W=; }
 trap 'su_splash_stop; su_cleanup_tmp' EXIT
 
 # ---------------------------------------------------------------------------------------------------------------- boot screen
-# "Legacy boot screen" off (LEGACY_BOOT_SCREEN=0 in dessert.cfg, Toolbox > Settings > Boot options > Display): stage0 shows no text,
+# "Start screen" Dessert (the default) or black (not LEGACY_BOOT_SCREEN=1, text; Toolbox > Settings > Display): stage0 shows no text,
 # and while this installs, undoes or refuses an update installer/bin/dessert-splash (tools/bootsplash) draws a progress screen in
 # place of su_tty's lines. The splash only reads a status file: if it is missing or fails, the screen stays black and the update
 # goes on exactly as before. Its own output: logs/boot-N/splash.txt. Tests: SYSUPDATE_SPLASH_BIN (a fake splash) and
 # SYSUPDATE_SPLASH_RECORD (every status written is appended there); no hold in test mode.
 SU_SPLASH=0; SU_SPLASH_PID=; SU_SPLASH_HOLD=0; SU_SPLASH_TITLE=; SU_SPLASH_FOOTER=; SU_SPLASH_PCT=
 su_splash_init() { # G
-  [ "$(sed -n 's/^LEGACY_BOOT_SCREEN=//p' "$1/dessert.cfg" 2>/dev/null | tail -n 1)" = 0 ] && SU_SPLASH=1
+  [ "$(sed -n 's/^LEGACY_BOOT_SCREEN=//p' "$1/dessert.cfg" 2>/dev/null | tail -n 1)" = 1 ] || SU_SPLASH=1
   su_splash_footer
 }
 su_splash_footer() { # "Update 202612211200" from update/staged.name (dessert86-update-<12-digit seq>-<id>)

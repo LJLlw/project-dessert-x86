@@ -90,9 +90,11 @@ public class CfgOptionsTest {
         CfgOptions.Option corners = find(r, "ROUND_MAXIMIZED");
         check("maximized corners available on all devices", CfgOptions.shown(corners, "Nocturne")
                 && CfgOptions.shown(corners, "Other") && CfgOptions.shown(corners, ""));
-        int flags = 0;
-        for (CfgOptions.Option o : r.options) if (CfgOptions.isFlag(o)) flags++;
-        check("usb/dessert.cfg: 6 options in the System flags tab, the others under Boot options", flags == 6 && !CfgOptions.isFlag(find(r, "DENSITY")));
+        StringBuilder dev = new StringBuilder();
+        for (CfgOptions.Option o : r.options) if (CfgOptions.isDevelopment(o)) dev.append(o.key).append(' ');
+        check("usb/dessert.cfg: for development: " + dev, dev.toString().split(" ").length == 14 && !CfgOptions.isDevelopment(find(r, "DENSITY"))
+                && CfgOptions.isDevelopment(find(r, "SELINUX_ENFORCE")) && CfgOptions.isDevelopment(find(r, "ZRAM")) && CfgOptions.isDevelopment(find(r, "UI_BLUR"))
+                && !CfgOptions.isDevelopment(find(r, "SPEAKER_PROFILE")));
         CfgOptions.Option tm = find(r, "TABLET_MODE");
         check("shown: Latitude 7320 options only on that laptop", CfgOptions.shown(tm, "Latitude 7320 Detachable")
                 && !CfgOptions.shown(tm, "Other") && CfgOptions.shown(find(r, "ZRAM"), "Other"));

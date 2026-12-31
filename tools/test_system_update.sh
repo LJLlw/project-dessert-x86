@@ -166,15 +166,15 @@ check "rollback restores the old set exactly" "[ \"\$(snap)\" = \"\$S1\" ]"
 check "rollback leaves a reason in update.rejected" "grep -rq 'rolled back' '$G/update.rejected'"
 check "SYSUPDATE_ATTEMPTS=1 rolls back after one failed boot" "install_set '$B1' && echo SYSUPDATE_ATTEMPTS=1 >> '$G/dessert.cfg' && inbox '$B2' && boot >/dev/null && [ \$(boot) = 0 ] && [ ! -f '$G/update/state' ] && cmp -s '$B1/files/hook.sh' '$G/hook.sh'"
 
-# --- "Legacy boot screen" off (LEGACY_BOOT_SCREEN=0): the progress screen (installer/bin/dessert-splash, faked here) gets each step
+# --- "Start screen" not on Text (LEGACY_BOOT_SCREEN=0): the progress screen (installer/bin/dessert-splash, faked here) gets each step
 printf '#!/bin/sh\necho "run $$ $*" >> "%s"\nexec sleep 600\n' "$T/splash.rec" > "$T/fakesplash"
 export SYSUPDATE_SPLASH_BIN="$T/fakesplash" SYSUPDATE_SPLASH_RECORD="$T/splash.st"
 splash_reset() { rm -f "$T/splash.rec" "$T/splash.st"; }
 splash_gone() { _p=$(awk '{ print $2; exit }' "$T/splash.rec" 2>/dev/null); [ -n "$_p" ] && ! kill -0 "$_p" 2>/dev/null; }
+install_set "$B1"; echo LEGACY_BOOT_SCREEN=1 >> "$G/dessert.cfg"; inbox "$B2"; splash_reset
+check "boot screen on: no progress screen, the update installs" "[ \$(boot) = 0 ] && [ ! -e '$T/splash.rec' ] && [ ! -e '$T/splash.st' ] && cmp -s '$T/s2/usb/hook.sh' '$G/hook.sh'"
 install_set "$B1"; inbox "$B2"; splash_reset
-check "boot screen on (default): no progress screen, the update installs" "[ \$(boot) = 0 ] && [ ! -e '$T/splash.rec' ] && [ ! -e '$T/splash.st' ] && cmp -s '$T/s2/usb/hook.sh' '$G/hook.sh'"
-install_set "$B1"; echo LEGACY_BOOT_SCREEN=0 >> "$G/dessert.cfg"; inbox "$B2"; splash_reset
-check "boot screen off: the update installs (exit 0) with the progress screen" "[ \$(boot) = 0 ] && grep -q '^run .* run ' '$T/splash.rec' && cmp -s '$T/s2/usb/hook.sh' '$G/hook.sh'"
+check "boot screen off (default): the update installs (exit 0) with the progress screen" "[ \$(boot) = 0 ] && grep -q '^run .* run ' '$T/splash.rec' && cmp -s '$T/s2/usb/hook.sh' '$G/hook.sh'"
 check "boot screen off: steps in order, ending with done" "grep '^text=' '$T/splash.st' | uniq | tr '\n' '|' | grep -q '^text=Checking the update|text=Checking that it fits this laptop|text=Preparing the switch|text=Installing files|text=Starting Project Dessert...|\$' && grep '^mode=' '$T/splash.st' | tail -n 1 | grep -qx mode=done"
 check "boot screen off: the bar only goes forward, and names the update" "grep '^from=' '$T/splash.st' | cut -d= -f2 | sort -n -c && grep -qx 'footer=Update 200' '$T/splash.st'"
 check "boot screen off: the splash is stopped when the engine ends" "splash_gone"
@@ -360,7 +360,7 @@ check "cancel removes waiting bundles" "SU stage '$SB' --dessert '$G' >/dev/null
 check "status reports the set and the key" "SU status '$G' | grep -q 'signing key: installed'"
 
 # --- stage writes big files in flushed chunks and records their hashes; the next start skips hashing them only if nothing changed
-mk_src "$T/s3" 16000001 v1; head -c 2621440 /dev/urandom > "$T/s3/usb/firmware/c.bin"
+mk_src "$T/s3" 16000001 v1; { head -c 2621439 /dev/urandom; printf A; } > "$T/s3/usb/firmware/c.bin"   # (ends in A: the Z below is always a change)
 B3=$(build v3 "$T/s3" "$T/t1" 220 --base "$B1/manifest") || bad "build v3"
 SB3() { rm -rf "$G/update.inbox"; (export SYSUPDATE_TEST_CHUNK_MB=1 SYSUPDATE_TEST_CHECKED_MIN=1048576; SU stage "$B3" --dessert "$G") >/dev/null 2>&1 || return 1
   I3=$(ls -d "$G/update.inbox"/dessert86-update-*); SC3=$I3/staged.checked; F3=$I3/files/firmware/c.bin; }
