@@ -150,7 +150,7 @@ have_mods() {
 }
 have_swr() { [ -f usb/patched/vulkan.swiftshader.so ] && [ -f usb/patched/vulkan.swiftshader.NOTICE.txt ]; }
 have_fw() { [ -f usb/firmware/ath11k/QCA6698AQ/hw2.1/amss.bin ]; }     # new in this set, so that an older one is replaced
-have_radv() { [ -f usb/patched/vulkan.radv.so ] && grep -a -q 'Mesa 26\.3\.3 ' usb/patched/vulkan.radv.so && [ -f usb/patched/radeonsi_drv_video.so ]; }
+have_radv() { [ -f usb/patched/vulkan.radv.so ] && grep -a -q 'DESSERT_RADV_UNPACK=1' usb/patched/vulkan.radv.so && [ -f usb/patched/radeonsi_drv_video.so ]; }
 have_hasvk() { [ -f usb/patched/vulkan.hasvk.so ] && grep -a -q 'DESSERT_HASVK=2' usb/patched/vulkan.hasvk.so; }
 have_ksu() { [ -f usb/ksu/manager.apk ] && [ -f usb/ksu/ksud ]; }
 have_parts() {

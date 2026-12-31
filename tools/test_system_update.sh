@@ -695,9 +695,13 @@ EOA
   *) exit 1;;
 esac
 EOT
-rm -rf "$T/rg/b" "$RO"/*; SU_SYS=$T/rg/sys SU_LOGCAT=true SU_DUMPSYS=$T/rg/dumpsys RP > /dev/null 2>&1; mkdir -p "$T/rg/b"; tar -C "$T/rg/b" -xzf "$RO"/*.tar.gz; RB=$(ls -d "$T/rg/b"/dessert86-report-*)/system/sleep.txt
+mkdir -p "$T/rg/proc/77/fdinfo" "$T/rg/proc/88/fdinfo"; printf 'com.example.radio\0--flag\0' > "$T/rg/proc/77/cmdline"; printf 'quiet.app\0' > "$T/rg/proc/88/cmdline"
+printf 'pos:\t0\nclockid: 9\nticks: 0\nsettime flags: 01\nit_value: (95, 5)\nit_interval: (120, 0)\n' > "$T/rg/proc/77/fdinfo/5"
+printf 'clockid: 8\nit_value: (0, 0)\nit_interval: (0, 0)\n' > "$T/rg/proc/77/fdinfo/6"; printf 'clockid: 1\nit_value: (3, 0)\nit_interval: (0, 0)\n' > "$T/rg/proc/88/fdinfo/4"
+rm -rf "$T/rg/b" "$RO"/*; SU_PROC=$T/rg/proc SU_SYS=$T/rg/sys SU_LOGCAT=true SU_DUMPSYS=$T/rg/dumpsys RP > /dev/null 2>&1; mkdir -p "$T/rg/b"; tar -C "$T/rg/b" -xzf "$RO"/*.tar.gz; RB=$(ls -d "$T/rg/b"/dessert86-report-*)/system/sleep.txt
 check "report: sleep.txt names the alarms that woke the PC, the most first" "[ \"\$(grep -E 'WriteBufferAlarm|example.mail' '$RB' | awk '{print \$1}' | tr '\n' ' ')\" = '51 6 ' ] && grep -q 'u10a210:com.example.mail' '$RB' && ! grep -q UPDATE_CT_LOGS '$RB'"
 check "report: sleep.txt has the number of sleeps, their kind and Doze" "grep -q '^sleeps since the start: 67' '$RB' && grep -q '\[deep\]' '$RB' && grep -q 'mState=IDLE_PENDING' '$RB'"
+check "report: sleep.txt lists who holds a waking timer, also one Android's list does not have" "grep -qx '77 com.example.radio: due in 95 s, every 120 s' '$RB' && grep -qx '77 com.example.radio: not set' '$RB' && ! grep -q quiet.app '$RB'"
 check "report: sleep.txt has no address and no other apps" "[ -s '$RB' ] && ! grep -qE 'jane|secret' '$RB'"
 # sound, likewise only in a report a person sends: cards, USB streams, outputs; no Bluetooth device's name
 mkdir -p "$T/rg/asound/card1"; echo ' 1 [Dock           ]: USB-Audio - Logi Dock' > "$T/rg/asound/cards"; echo 046d:0af4 > "$T/rg/asound/card1/usbid"; echo 'Status: Running' > "$T/rg/asound/card1/stream0"
