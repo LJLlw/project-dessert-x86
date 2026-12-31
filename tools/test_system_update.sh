@@ -171,10 +171,10 @@ printf '#!/bin/sh\necho "run $$ $*" >> "%s"\nexec sleep 600\n' "$T/splash.rec" >
 export SYSUPDATE_SPLASH_BIN="$T/fakesplash" SYSUPDATE_SPLASH_RECORD="$T/splash.st"
 splash_reset() { rm -f "$T/splash.rec" "$T/splash.st"; }
 splash_gone() { _p=$(awk '{ print $2; exit }' "$T/splash.rec" 2>/dev/null); [ -n "$_p" ] && ! kill -0 "$_p" 2>/dev/null; }
+install_set "$B1"; echo LEGACY_BOOT_SCREEN=1 >> "$G/dessert.cfg"; inbox "$B2"; splash_reset
+check "boot screen on: no progress screen, the update installs" "[ \$(boot) = 0 ] && [ ! -e '$T/splash.rec' ] && [ ! -e '$T/splash.st' ] && cmp -s '$T/s2/usb/hook.sh' '$G/hook.sh'"
 install_set "$B1"; inbox "$B2"; splash_reset
-check "boot screen on (default): no progress screen, the update installs" "[ \$(boot) = 0 ] && [ ! -e '$T/splash.rec' ] && [ ! -e '$T/splash.st' ] && cmp -s '$T/s2/usb/hook.sh' '$G/hook.sh'"
-install_set "$B1"; echo LEGACY_BOOT_SCREEN=0 >> "$G/dessert.cfg"; inbox "$B2"; splash_reset
-check "boot screen off: the update installs (exit 0) with the progress screen" "[ \$(boot) = 0 ] && grep -q '^run .* run ' '$T/splash.rec' && cmp -s '$T/s2/usb/hook.sh' '$G/hook.sh'"
+check "boot screen off (default): the update installs (exit 0) with the progress screen" "[ \$(boot) = 0 ] && grep -q '^run .* run ' '$T/splash.rec' && cmp -s '$T/s2/usb/hook.sh' '$G/hook.sh'"
 check "boot screen off: steps in order, ending with done" "grep '^text=' '$T/splash.st' | uniq | tr '\n' '|' | grep -q '^text=Checking the update|text=Checking that it fits this laptop|text=Preparing the switch|text=Installing files|text=Starting Project Dessert...|\$' && grep '^mode=' '$T/splash.st' | tail -n 1 | grep -qx mode=done"
 check "boot screen off: the bar only goes forward, and names the update" "grep '^from=' '$T/splash.st' | cut -d= -f2 | sort -n -c && grep -qx 'footer=Update 200' '$T/splash.st'"
 check "boot screen off: the splash is stopped when the engine ends" "splash_gone"

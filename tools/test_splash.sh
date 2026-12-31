@@ -50,9 +50,9 @@ check "run without a framebuffer fails cleanly" "! SPLASH_FB='$T/nofb' '$B' run 
 check "run on a file that is not a framebuffer fails cleanly" "! SPLASH_FB='$T/p' '$B' run '$T/p' 2>'$T/err' && grep -q 'not a framebuffer' '$T/err'"
 
 # wiring
-check "dessert.cfg: the Toolbox switch, legacy on by default" "awk '/^#@option LEGACY_BOOT_SCREEN/,/^#@default/' '$ROOT/usb/dessert.cfg' | grep -qx '#@default 1' && awk '/^#@option LEGACY_BOOT_SCREEN/,/^#@default/' '$ROOT/usb/dessert.cfg' | grep -qx '#@type switch'"
+check "dessert.cfg: the Toolbox switch, legacy off by default" "awk '/^#@option LEGACY_BOOT_SCREEN/,/^#@default/' '$ROOT/usb/dessert.cfg' | grep -qx '#@default 0' && awk '/^#@option LEGACY_BOOT_SCREEN/,/^#@default/' '$ROOT/usb/dessert.cfg' | grep -qx '#@type switch'"
 check "early_patch.sh hides the console before the updater runs" "awk '/^dessert_quiet_console\$/ { q = NR } /^dessert_sysupdate_stage0\$/ { u = NR } END { exit !(q && u && q < u) }' '$ROOT/usb/early_patch.sh'"
-check "early_patch.sh: only with LEGACY_BOOT_SCREEN=0, wherever dessert.cfg has it (tools/test_quiet_boot.sh)" "sh '$ROOT/tools/test_quiet_boot.sh'"
+check "early_patch.sh: not with LEGACY_BOOT_SCREEN=1, wherever dessert.cfg has it (tools/test_quiet_boot.sh)" "sh '$ROOT/tools/test_quiet_boot.sh'"
 check "the binary ships in update sets (installer/ is in install.sh's DIRS)" "grep -q '^DIRS=.*installer' '$ROOT/usb/install.sh' && git -C '$ROOT' ls-files --error-unmatch usb/installer/bin/dessert-splash"
 
 [ $FAILS = 0 ] && { echo SPLASH_TEST_PASS; exit 0; }

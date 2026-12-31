@@ -39,7 +39,7 @@ dessert_sysupdate_stage0() {
   unset _sue _sur
   return 0
 }
-# "Legacy boot screen" off (LEGACY_BOOT_SCREEN=0, Toolbox > Settings > Boot options > Display): a black screen until Android's boot
+# "Legacy boot screen" off (the default since 2026-12-31; Toolbox > Settings > Display): a black screen until Android's boot
 # animation. The kernel console already prints nothing here (stage0 sets printk to 1); this hides the cursor and stage0's text.
 # sysupdate.sh shows its progress screen (installer/bin/dessert-splash) when an update has work to do. A stage0 failure shell still
 # appears on tty1.
@@ -47,10 +47,13 @@ dessert_quiet_console() {
   [ "$$" = 1 ] || return 0
   # From the file, not the variable: dessert.cfg sources this script in its middle, and the Toolbox writes its settings at the end
   # (so the switch never worked for a start until 2026-12-25, issue 168). Same reading as sysupdate.sh.
-  [ "$(sed -n 's/^LEGACY_BOOT_SCREEN=//p' "$G/dessert.cfg" 2>/dev/null | tail -n 1)" = 0 ] || return 0
+  # A USB stick keeps its text unless the file says 0: its menu and the installer (which asks for a serial number) need text and cursor.
+  case "$(sed -n 's/^LEGACY_BOOT_SCREEN=//p' "$G/dessert.cfg" 2>/dev/null | tail -n 1)" in
+    1) return 0 ;; 0) ;; *) [ "${FROM:-}" != stick ] || return 0 ;;
+  esac
   echo 0 > /sys/class/graphics/fbcon/cursor_blink 2>/dev/null
   printf '\033[?25l\033[2J\033[H' > /dev/tty1 2>/dev/null
-  log "boot screen: legacy text screen off (LEGACY_BOOT_SCREEN=0)"
+  log "boot screen: legacy text screen off"
   return 0
 }
 dessert_quiet_console

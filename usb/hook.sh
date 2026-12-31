@@ -3101,7 +3101,7 @@ dessert_slow_disk "$(awk -v g="$G/" 'index(g, $2 "/") == 1 && $1 ~ /^\/dev\// { 
   # Read by optimize.sh (dessert_touchpad_defaults): TOUCHPAD_DEFAULTS=0 keeps Google's touchpad defaults.
   [ "${TOUCHPAD_DEFAULTS:-1}" = 0 ] && echo "ro.dessert.touchpad_defaults=0"
   # Read by optimize.sh (dessert_quiet_shutdown): "Legacy boot screen" off also keeps the shutdown free of text.
-  [ "${LEGACY_BOOT_SCREEN:-1}" = 0 ] && echo "ro.dessert.legacy_boot_screen=0"
+  [ "${LEGACY_BOOT_SCREEN:-0}" = 0 ] && echo "ro.dessert.legacy_boot_screen=0"
   # Read by optimize.sh (dessert_battery_apps): BATTERY_OPTIMIZE_GOOGLE=1 takes Chrome and the Google app off the battery allowlist.
   [ "${BATTERY_OPTIMIZE_GOOGLE:-0}" = 1 ] && echo "ro.dessert.battery_optimize_google=1"
   # Read by optimize.sh (dessert_appcast): HIDE_APPCAST=0 keeps App Cast UI entries; DISABLE_PHONEHUB=1 disables com.google.ambient.streaming.
