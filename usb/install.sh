@@ -244,6 +244,8 @@ FILES="super.img super.layout hook.sh stick_fat.sh optimize.sh aidiag.sh native_
 [ ! -f $G/dessert_thermal_hal ] || FILES="$FILES dessert_thermal_hal"
 # The Dessert Toolbox app (updater-app/, docs/system-update.md): optional, installed by hook.sh at boot when present.
 [ -f "$G/dessert86-updater.apk" ] && FILES="$FILES dessert86-updater.apk"
+# PC Cast (pc-cast/): the laptop app + its root uinput helper, installed/launched by hook.sh at boot when both are present.
+[ -f "$G/pc-cast.apk" ] && [ -f "$G/pc-cast-uinput-helper" ] && FILES="$FILES pc-cast.apk pc-cast-uinput-helper pccast_install.sh"
 # The tagged dessert.cfg the Updater app's boot options read (deploy_stick.sh / make_dessert86_image.sh put it on the stick; sets carry it).
 [ -f "$G/dessert.cfg.default" ] && FILES="$FILES dessert.cfg.default"
 # The /data checkpoint while an update is tried (hook.sh, DATA_CHECKPOINT; its tool is installer/bin/dessert-bowrestore).
