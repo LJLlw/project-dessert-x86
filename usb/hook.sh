@@ -1813,6 +1813,7 @@ dessert_pccast_rc() {
   DESSERT_PCCAST_RC=; DESSERT_PCCAST_START=
   [ -f "$G/pccast_install.sh" ] || return 0
   [ -s "$G/pc-cast.apk" ] && [ -s "$G/pc-cast-uinput-helper" ] || return 0
+  [ "${PC_CAST:-0}" = 1 ] || { log "hook: pccast: off (PC_CAST=0, beta)"; return 0; }
   DESSERT_PCCAST_RC="service dessert_pccast_install /postinstall/busybox sh /postinstall/dessert/pccast_install.sh /postinstall/dessert $N
     user root
     group root
