@@ -196,11 +196,11 @@ def steps(g):
         g.screen('settings')
         check('the everyday settings', find(ns, 'Background updates') and find(ns, 'Laptop options') and not find(ns, 'Release repository'), [n[0] for n in ns])
         n = None
-        for _ in range(25):     # (a long page; its button is the last thing on it)
+        for _ in range(30):     # (the end of the left column, which can be shorter than the right one: slow swipes, so that it does not fly past)
             n = [x for x in nodes(g) if x[0] == 'Developer settings' and x[7] - x[5] > 0]
             if len(n) > 1:
                 break
-            g.sh('input swipe %d %d %d %d 120' % (W // 2, H * 3 // 4, W // 2, H // 5))
+            g.sh('input swipe %d %d %d %d 700' % (W // 2, H * 3 // 4, W // 2, H // 3))
             time.sleep(1)
         g.screen('settings-end')
         check('the button for developers', len(n) > 1, n)
