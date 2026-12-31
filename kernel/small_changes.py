@@ -163,7 +163,8 @@ static bool asoc_sdw_never_attached(const char *codec_name)
 
 	if (!found)
 		return false;
-	missing = dev_to_sdw_dev(found)->status == SDW_SLAVE_UNATTACHED;
+	/* a chip that is only gone for a moment, in a reset of its driver, was given a number before */
+	missing = dev_to_sdw_dev(found)->status == SDW_SLAVE_UNATTACHED && !dev_to_sdw_dev(found)->dev_num_sticky;
 	put_device(found);
 	return missing;
 }
