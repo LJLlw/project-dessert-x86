@@ -167,8 +167,9 @@ The app's default update source is this checkout's GitHub `origin` (or `REPO=OWN
   with your changes. When the user goes ahead, the root service writes a line to `dessert/update/history.txt` (and the kernel log) with
   the reasons, e.g. `... after the app warned that this system is modified (norecord,unpublished); the user chose "Install anyway"`.
   The first update from the app installs every file and writes a `system.manifest`, so later checks are exact.
-* **Settings**, on two tabs. **General:** check when the laptop starts (on), check once a day (on), delete old boot logs when DESSERTSYS is
-  short of space (off), the update source. **Experimental features:** "Download new Google builds directly from Google" (off).
+* **Settings**, the third page of the bar: check when the laptop starts (on), check once a day (on), delete old boot logs when DESSERTSYS is
+  short of space (off), download new Google builds from Google, colors, where the app appears, and the laptop's options in dessert.cfg.
+  **Developer settings**, at its end: the update source, and the options for diagnostics, memory, security, system flags and what is unfinished.
 * **Permissions:** internet, network state (the check waits for a network), notifications (granted by the boot service when it first
   installs the app; "Don't allow" is kept), start at boot, and a foreground service for the download.
 

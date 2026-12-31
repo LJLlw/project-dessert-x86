@@ -187,6 +187,33 @@ def steps(g):
     time.sleep(4)
     check('Settings and notifications open the updates', find(nodes(g), 'Installed system'))
     tap(g, find(nodes(g), 'Dashboard'))
+    n = [x for x in nodes(g) if x[0] == 'Settings']
+    check('Settings is in the bar', n)
+    if n:
+        tap(g, n[-1])
+        time.sleep(3)
+        ns = nodes(g)
+        g.screen('settings')
+        check('the everyday settings', find(ns, 'Background updates') and find(ns, 'Laptop options') and not find(ns, 'Release repository'), [n[0] for n in ns])
+        n = None
+        for _ in range(25):     # (a long page; its button is the last thing on it)
+            n = [x for x in nodes(g) if x[0] == 'Developer settings' and x[7] - x[5] > 0]
+            if len(n) > 1:
+                break
+            g.sh('input swipe %d %d %d %d 120' % (W // 2, H * 3 // 4, W // 2, H // 5))
+            time.sleep(1)
+        g.screen('settings-end')
+        check('the button for developers', len(n) > 1, n)
+        tap(g, n[-1])
+        time.sleep(4)
+        ns = nodes(g)
+        g.screen('developer')
+        check('the developer page', find(ns, 'For development') and find(ns, 'Release repository'), [n[0] for n in ns])
+        check('its options', down_to(g, 'Compressed memory') and not find(nodes(g), 'Speaker sound'))
+        g.sh('input keyevent 4')
+        time.sleep(2)
+        check('Back returns to Settings', [x for x in nodes(g) if x[0] == 'Settings'])
+        tap(g, find(nodes(g), 'Dashboard'))
     n = down_to(g, 'Clean up')
     if n:
         tap(g, n)
