@@ -1615,6 +1615,14 @@ cmd_report() {
         / running, [0-9]+ wakeups:/ { who = $1; next }
         / wakes [0-9]+ alarms/ { n = 0; for (i = 2; i <= NF; i++) if ($i == "wakes") n = $(i - 1); last = $NF; sub(/:$/, "", last); next }
         /^ *\*w?alarm\*:/ && n > 0 { sub(/^ */, ""); print n, who, $0, last; n = 0 }' | sort -rn | head -n 40
+      # Android's list does not have the timers a program sets by itself (clock 8 or 9 of timerfd_create wakes the PC, the others do not)
+      echo "== programs with a waking timer of their own (system_server's are the alarms above)"
+      for _p in "${SU_PROC:-/proc}"/[0-9]*; do
+        for _f in $(grep -lsE '^clockid: [89]$' "$_p"/fdinfo/*); do
+          awk -v who="${_p##*/} $(tr '\0' ' ' < "$_p/cmdline" 2>/dev/null | cut -d' ' -f1)" -F'[(,]' '/^it_value/ { v = $2 + 0; set = $2 + $3 } /^it_interval/ { i = $2 + 0 }
+            END { print who ": " (set ? "due in " v " s" (i ? ", every " i " s" : "") : "not set") }' "$_f" 2>/dev/null
+        done
+      done
     } | su_report_redact "$W/redact.map" > "$R/system/sleep.txt"
   fi
   # Apps, only in a report a person sends (Chrome that keeps asking "wait or close", report b8eca950, came with nothing about it): which app stopped
@@ -1696,7 +1704,7 @@ cmd_report() {
     echo "- system/update-status.txt, update-history.txt, update-state: the updater's own records. dessert.cfg: this laptop's settings."
     [ -f "$R/system/bluetooth.txt" ] && echo "- system/bluetooth.txt: Bluetooth scans and links when the report was made (from dumpsys bluetooth_manager, no device names)."
     [ -f "$R/system/sound.txt" ] && echo "- system/sound.txt: sound cards, USB sound devices and the outputs Android had when the report was made (no Bluetooth device names)."
-    [ -f "$R/system/sleep.txt" ] && echo "- system/sleep.txt: how often the PC slept and which alarms woke it since the start, the most first."
+    [ -f "$R/system/sleep.txt" ] && echo "- system/sleep.txt: how often the PC slept and which alarms woke it since the start, the most first, and which programs hold a waking timer."
     [ -f "$R/system/apps.txt" ] && echo "- system/apps.txt: apps that crashed or stopped answering, where their main thread stood, and errors of the video and camera services (no web addresses)."
     echo "- system/manifest-head.txt: the installed set's header (seq, Google build, commit). getprop.txt, now.txt: build properties, memory, disk."
     echo
