@@ -126,12 +126,13 @@ static void fit(char *out, size_t n, int f, const char *t, float maxw) {
 
 /* soft round glow */
 static void glow(float cx, float cy, float sigma, rgb c, float a) {
-    int r = (int)(sigma * 3);
-    for (int y = (int)cy - r; y <= (int)cy + r; y++)
-        for (int x = (int)cx - r; x <= (int)cx + r; x++) {
-            float dx = x + .5f - cx, dy = y + .5f - cy;
-            put(x, y, c, a * expf(-(dx * dx + dy * dy) / (2 * sigma * sigma)));
-        }
+    int r = (int)(sigma * 3), x0 = (int)cx - r, y0 = (int)cy - r;
+    float col[2 * r + 1];   /* e^-(x2+y2) = e^-x2 * e^-y2: one line of them is enough */
+    for (int i = 0; i <= 2 * r; i++) { float d = x0 + i + .5f - cx; col[i] = expf(-d * d / (2 * sigma * sigma)); }
+    for (int j = 0; j <= 2 * r; j++) {
+        float d = y0 + j + .5f - cy, k = a * expf(-d * d / (2 * sigma * sigma));
+        for (int i = 0; i <= 2 * r; i++) put(x0 + i, y0 + j, c, k * col[i]);
+    }
 }
 
 /* distance from a pixel centre to a horizontal capsule (x0..x1, centre cy, radius r), minus r */
@@ -373,11 +374,11 @@ static int wrap(char lines[3][200], int f, const char *t, float maxw) {
 /* the start screen: the icon, breathing, and a line that comes and goes; it does not know how long the start takes */
 static void view_start(float now) {
     GA = 1;
-    int cx = W / 2, cy = H / 2, w = L(180), h = L(4) < 2 ? 2 : L(4);
+    int cx = W / 2, cy = H / 2, w = L(300), h = L(7);
     float pulse = (1 - cosf(now / 4.5f * 2 * (float)M_PI)) / 2;
-    glow(cx, cy - L(24), 36 * S, mix(C_ACC, C_AMBER, pulse), .16f + .10f * pulse);
-    draw_img(&SC->logo, cx - SC->logo.w / 2, cy - L(24) - SC->logo.h / 2, 1);
-    float x0 = cx - w / 2.f, y0 = cy + L(66), r = h / 2.f, lcy = y0 + r;
+    glow(cx, cy - L(30), 81 * S, mix(C_ACC, C_AMBER, pulse), .16f + .10f * pulse);
+    draw_img(&SC->big, cx - SC->big.w / 2, cy - L(30) - SC->big.h / 2, 1);
+    float x0 = cx - w / 2.f, y0 = cy + L(118), r = h / 2.f, lcy = y0 + r;
     float p = fmodf(now, 1.8f) / 1.8f;
     p = p < .5f ? 2 * p * p : 1 - 2 * (1 - p) * (1 - p);
     float sw = .42f * w, sx = x0 - sw + (w + sw) * p;
@@ -412,7 +413,7 @@ static void view_result(float alpha) {
 
 /* draw the frame into cv; returns the rows it touched */
 static void frame(float now, int *ry0, int *ry1) {
-    int start = !strcmp(st.mode, "start"), half = start ? L(140) : L(260), y0 = H / 2 - half, y1 = H / 2 + half;
+    int start = !strcmp(st.mode, "start"), half = start ? L(280) : L(260), y0 = H / 2 - half, y1 = H / 2 + half;
     if (y0 < 0) y0 = 0;
     if (y1 > H) y1 = H;
     memcpy(cv + (size_t)y0 * W, bg + (size_t)y0 * W, (size_t)(y1 - y0) * W * 4);

@@ -171,7 +171,7 @@ def main(out):
     for sc in SCALES:
         imgs = []
         for size, units, draw in ((round(96 * sc), 120, cupcake), (round(80 * sc), 80, badge('#a6c8f5', [(20, 6), (9, 17), (4, 12)])),
-                                  (round(80 * sc), 80, bang)):
+                                  (round(80 * sc), 80, bang), (round(216 * sc), 120, cupcake)):   # (the last: the start screen's)
             imgs.append((size, size, len(ipool))); ipool += picture(size, units, draw)
         fonts = [render_font(px * sc, wt, gpool) for px, wt in FONTS]
         scales.append((sc, imgs, fonts))
@@ -180,7 +180,7 @@ def main(out):
          'typedef struct { short left, top; unsigned short w, h; int adv64; unsigned off; } glyph_t;',
          'typedef struct { short ascent, descent; glyph_t g[NGLYPHS]; } font_t;',
          'typedef struct { unsigned short w, h; unsigned off; } img_t;',
-         'typedef struct { float scale; img_t logo, ok, bad; font_t font[NFONTS]; } scale_t;']
+         'typedef struct { float scale; img_t logo, ok, bad, big; font_t font[NFONTS]; } scale_t;']
     o.append('static const unsigned char glyph_pool[] = {')
     o += [','.join(str(b) for b in gpool[i:i + 40]) + ',' for i in range(0, len(gpool), 40)]
     o.append('0};')
