@@ -98,8 +98,8 @@ fi
   printf '\nWARNING: Google'"'"'s system cannot start on this computer: its processor (%s) has no AVX2.\n' "$DETECTED_CPU_NAME"
 
 # ---- where it comes from. tools/build_windows.py and tools/publish_system_update.sh read these lines too
-REL=https://github.com/Stark869/project-dessert-x86/releases/download/modules-k137   # r43 = usb/modules of kernel #137 (6.18.70-dessert-whl)
-MODS=dessert86-modules-6.18.70-dessert-whl-r43.tar.xz;            MODS_SHA=f5e3a77ba32c3db91261f96d448c27ff0f40fdab783ece2597a0d4ba8ddf718f
+REL=https://github.com/Stark869/project-dessert-x86/releases/download/modules-k138   # r44 = usb/modules of kernel #138 (6.18.70-dessert-whl)
+MODS=dessert86-modules-6.18.70-dessert-whl-r44.tar.xz;            MODS_SHA=09b8afca32e0381d7f562b6ce015e4e96b661d149346dcc83a4f792cc4098558
 # Firmware r8 = r7 + the sensor hub firmware of Dell, HP and Lenovo laptops with Lunar and Panther Lake (usb/firmware/intel/ish).
 REL_FW=https://github.com/Stark869/project-dessert-x86/releases/download/firmware-r8
 FW=dessert86-firmware-9a2a3333-sof2026.09.2-r8.tar.xz;      FW_SHA=3143401b43f9117e204b7da33c0eb71e5c9214f39623f3c32ff85a667778d71e
@@ -127,8 +127,8 @@ SWR=dessert86-swiftshader-r1.tar.xz;                       SWR_SHA=da0dab0b6a239
 # RADV (Mesa's AMD Vulkan driver) as an Android Vulkan HAL (tools/radv-android/build.sh, patch_mesa.py), Mesa 26.3.3: on AMD laptops hook.sh
 # binds it instead of SwiftShader, so the GPU draws (GPU_VULKAN=swiftshader goes back). patched/vulkan.radv.NOTICE.txt: source and licence.
 # With it patched/radeonsi_drv_video.so (VK=amd_video), which lets the graphics card decode video (AMD_VIDEO=1 in dessert.cfg).
-REL_RADV=https://github.com/Stark869/project-dessert-x86/releases/download/radv-r3
-RADV=dessert86-radv-r3.tar.xz;                             RADV_SHA=59744f3cd848d93bda755af0339d5652e408d971b3ff0b04fa4fb260b2edbe63
+REL_RADV=https://github.com/Stark869/project-dessert-x86/releases/download/radv-r4
+RADV=dessert86-radv-r4.tar.xz;                             RADV_SHA=d49b41d56c89248d3b39e1fe8848c54016c52aa08872af5b4b4ee4c9088e720a
 # hasvk (Mesa's Vulkan driver for 4th/5th gen Intel graphics, Haswell and Broadwell; VK=intel_hasvk tools/radv-android/build.sh): hook.sh binds it
 # instead of SwiftShader there, so the GPU draws (GPU_VULKAN=swiftshader goes back). patched/vulkan.hasvk.NOTICE.txt: source, credits, licence.
 REL_HASVK=https://github.com/Stark869/project-dessert-x86/releases/download/hasvk-r2

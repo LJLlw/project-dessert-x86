@@ -193,6 +193,9 @@ driver at work, it replaces both:
 
 - **The Vulkan driver** by Mesa's RADV (`tools/radv-android/`). If RADV cannot be used, or with `GPU_VULKAN=swiftshader`, by SwiftShader
   (`tools/swiftshader-android/`), which draws with the processor: slow, but it shows a desktop on almost anything.
+  AMD chips in PCs cannot read ASTC and ETC2, the packed textures of most Android games, so RADV unpacks them. On Vega and older Ryzens it
+  missed the last column or row of some small sizes (thin magenta or black lines); `tools/radv-android/unpack_blocks.c` corrects that, and
+  `tools/vulkan-test/run_unpack.py` checks it with Mesa's stand-in for five AMD chips.
 - **The allocator** (`libminigbm_gralloc.so`, `libgbm.so`) by copies in which a part for another chip answers to `amdgpu`
   (`tools/patch_minigbm.py`).
 
