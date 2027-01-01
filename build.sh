@@ -98,8 +98,8 @@ fi
   printf '\nWARNING: Google'"'"'s system cannot start on this computer: its processor (%s) has no AVX2.\n' "$DETECTED_CPU_NAME"
 
 # ---- where it comes from. tools/build_windows.py and tools/publish_system_update.sh read these lines too
-REL=https://github.com/Stark869/project-dessert-x86/releases/download/modules-k142   # r47 = usb/modules of kernel #142 (6.18.70-dessert-whl)
-MODS=dessert86-modules-6.18.70-dessert-whl-r47.tar.xz;            MODS_SHA=d333f6fc4f080e9196825add8bf74e81e839cb2891c09d05358294938e1e63d2
+REL=https://github.com/Stark869/project-dessert-x86/releases/download/modules-k143   # r48 = usb/modules of kernel #143 (6.18.70-dessert-whl)
+MODS=dessert86-modules-6.18.70-dessert-whl-r48.tar.xz;            MODS_SHA=49f00048d1eda9d601a1a740b16acc9de13c67517b3195a62ca1861bebf20250
 # Firmware r8 = r7 + the sensor hub firmware of Dell, HP and Lenovo laptops with Lunar and Panther Lake (usb/firmware/intel/ish).
 REL_FW=https://github.com/Stark869/project-dessert-x86/releases/download/firmware-r8
 FW=dessert86-firmware-9a2a3333-sof2026.09.2-r8.tar.xz;      FW_SHA=3143401b43f9117e204b7da33c0eb71e5c9214f39623f3c32ff85a667778d71e
@@ -113,8 +113,8 @@ KSUD=ksud-x86_64-linux-android;                             KSUD_SHA=efe250dcf0b
 # The Dessert Toolbox app (updater-app/, signed with the project's key, so only the maintainer can build it): without it an install gets no
 # updates. A usb/dessert86-updater.apk built here (updater-app/build.sh) is used as it is; a new app version = a new dessert-toolbox-rN release
 # and these pins (tools/publish_system_update.sh warns when the app it publishes is not the pinned one).
-REL_TOOLBOX=https://github.com/Stark869/project-dessert-x86/releases/download/dessert-toolbox-r7
-TOOLBOX_APK=dessert-toolbox-3.0-r7.apk;                         TOOLBOX_SHA=88bdf60b1f8794c33953c4fb9ded12c2c53f167fbb595298a55a3ff07a987a34
+REL_TOOLBOX=https://github.com/Stark869/project-dessert-x86/releases/download/dessert-toolbox-r8
+TOOLBOX_APK=dessert-toolbox-3.1-r8.apk;                         TOOLBOX_SHA=e13d9a41f7068a879094aea5561e0041a41bc4766c5438172ce63d31a6ba8970
 # Intel's public IPU6 camera pack (tools/ipu6hal/build_public_pack.sh: Intel's HAL, libraries and tuning from Intel's public repositories,
 # redistributable): usb/ipu6pub/ gets its root.tgz and licences, for MIPI cameras on IPU6 laptops other than the 7320
 # (installer/bin/ipu6-intel-camera.sh). Optional: without it those cameras stay off.
